@@ -260,5 +260,25 @@ export async function logActivity(d) { const w = live(); if (!d.text || d.text.l
 export const watchActivity = (cb, onErr) => watchCol("activity", () => true, L => cb(L.sort((a, b) => b.at - a.at).slice(0, 40)), onErr, live);
 export async function getAI() { live(); return clone(col("system").get("ai")) || null; }
 export async function getFeedbackHook() { live(); return clone(col("system").get("feedbackHook")) || null; }
+// ---------------------------------------------------------------- the gala game: the same functions as lead-fb.js
+const galaLead = () => { const w = live(); if (!isLead(w)) throw err("only coordinators, executives and the owner can change the guest list"); return w; };
+const galaNum = v => Math.max(0, Math.round(Number(v) || 0));
+export async function getGalaInfo() { live(); return clone(col("gala").get("info")) || null; }
+export async function setGalaInfo(d) { const w = galaLead(); col("gala").set("info", { ...(col("gala").get("info") || {}), ...clone(d), by: w.email, at: Date.now() }); changed("gala"); }
+export async function getGalaRoster() { live(); return clone(col("gala").get("roster")) || null; }
+export async function setGalaRoster(d) { const w = galaLead(); col("gala").set("roster", { json: String(d.json), rev: String(d.rev || ""), count: Number(d.count) || 0, by: w.email, at: Date.now() }); changed("gala"); }
+export async function getGalaSave() { signedIn(); return clone(col("galaSaves").get(user.email)) || null; }
+export async function setGalaSave(d) {
+  const w = live(), save = String(d.save);
+  if (save.length >= 200000) throw err("a saved game is under 200,000 characters", "invalid-argument");
+  col("galaSaves").set(w.email, { email: w.email, save, updated: Number(d.updated) || 0, at: Date.now() }); changed("galaSaves");
+}
+export async function setGalaScore(d) {
+  const w = live();
+  col("galaScores").set(w.email, { email: w.email, name: String(d.name || "").slice(0, 40), points: galaNum(d.points), faces: galaNum(d.faces), roles: galaNum(d.roles),
+    tables: galaNum(d.tables), of: galaNum(d.of), stars: galaNum(d.stars), games: galaNum(d.games), date: String(d.date || "").slice(0, 10), at: Date.now() });
+  changed("galaScores");
+}
+export const watchGalaBoard = (cb, onErr) => watchCol("galaScores", () => true, cb, onErr, live);
 // Demo codes (door 0000, Wi-Fi demo-wifi, laptop demo-laptop, cart demo-cart), scrambled with the team password.
 const MOCK_CODES = {"v": 1, "center": "east-hartford", "salt": "BFQZke1Av9RcsZo/cPALhg==", "iv": "+GKM0Y0td+pIVvEz", "ct": "MTFYP9P5TgmOjZ1T6eunxyr03picss7AMJJQxxY7JLm5EPKBSdR8MUD1U3auooTvLsvdgeOjnMWSuW2HKrOs1YiTwRnODMW5dYNAmLEAiyGqSOq81Q9flpuu42om+iHz", "it": 600000, "fields": ["door", "wifi", "mac", "cart"], "at": "2026-11-09"};

@@ -2,7 +2,9 @@
    The card stays up until this browser is unlocked with the team password (js/lock.js), the person is
    signed in, approved by the hub's owner and (for
    levels tied to one center) has picked their center. Then only the data their level may see is
-   loaded, the hub gets its database connection (window.__FB) and starts.
+   loaded, the hub gets its database connection (window.__FB) and starts. While the gala game is on,
+   people first pick between the hub and the game (gala.html); arriving with ?next=gala (sent here by
+   the game page to sign in) goes straight to the game, and ?hub goes straight to the hub.
 
    Trying it on this computer without Firebase: run a local server in this folder and open
    http://localhost:8765/?offline  (made-up people and data; see js/dev/mock-fb.js for ?as=). */
@@ -153,7 +155,55 @@ async function afterSignIn(u) {
   const lead = !!ROLES[acc.role].lead;
   const centerOk = lead ? (acc.center === "all" || CENTER_IDS.includes(acc.center)) : CENTER_IDS.includes(acc.center);
   if (!centerOk) return pickCenterScreen(u, acc);
+  if (QS.get("next") === "gala") { location.replace("gala.html" + galaKeep()); return; }    // they came from the game page
+  GALA = await galaOn();
+  if (GALA && !QS.has("hub") && sessionGet(DEST_KEY) !== "hub") return chooseScreen(u, acc, isOwner);
   return loadHub(u, acc, isOwner);
+}
+
+// ---------------------------------------------------------------- the gala game: a choice after sign-in, while the game is on
+// "On" is a small note in the team database (gala/info), written when a coordinator loads the guest
+// list on gala.html. If it can't be read (not set up, or the rules for it aren't published yet), the
+// hub opens as it always has.
+const QS = new URLSearchParams(location.search), DEST_KEY = "lead_dest";
+let GALA = null;
+const sessionGet = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+const galaKeep = () => { if (!OFFLINE) return ""; const q = new URLSearchParams(location.search); q.delete("next"); q.delete("hub"); const s = q.toString().replace(/=(?=&|$)/g, ""); return s ? "?" + s : ""; };
+async function galaOn() {
+  if (!FBX || typeof FBX.getGalaInfo !== "function") return null;
+  try {
+    const info = await Promise.race([FBX.getGalaInfo(), new Promise(done => setTimeout(() => done(null), 4000))]);
+    return info && info.on ? info : null;
+  } catch (e) { return null; }
+}
+function galaDays() {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((GALA && GALA.gala) || "");
+  if (!m) return "";
+  const now = new Date(), d = Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  return d > 1 ? ` ${d} days to the gala.` : d === 1 ? " The gala is tomorrow." : d === 0 ? " The gala is tonight." : "";
+}
+const PICK_CSS = `.gate-pick{display:grid;gap:10px;margin:14px 0 4px}
+.gate-dest{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;text-decoration:none}
+.gate-dest:hover,.gate-dest:focus-visible{border-color:var(--blue);background:var(--blue-soft)}
+.gate-dest svg{width:56px;height:56px;flex:none}
+.gate-dest b{display:block;font:800 18px var(--display);line-height:1.15}
+.gate-dest small{display:block;color:var(--muted);font-size:13px;line-height:1.35;margin-top:2px}`;
+const HUB_ART = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#193069"/><rect x="9" y="11" width="32" height="9" rx="4.5" fill="#FAAB0B"/><rect x="9" y="22.5" width="37" height="9" rx="4.5" fill="#35AD2F"/><rect x="9" y="34" width="42" height="9" rx="4.5" fill="#F65F0B"/><rect x="9" y="45.5" width="46" height="9" rx="4.5" fill="#2F60DB"/></svg>';
+const GAME_ART = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#193069"/>' +
+  ["#FAAB0B", "#35AD2F", "#F65F0B", "#2F60DB", "#FAAB0B", "#35AD2F", "#F65F0B", "#2F60DB"].map((c, i) => `<circle cx="${(32 + 22 * Math.cos(i * Math.PI / 4)).toFixed(1)}" cy="${(32 + 22 * Math.sin(i * Math.PI / 4)).toFixed(1)}" r="4.2" fill="${c}"/>`).join("") +
+  '<circle cx="32" cy="32" r="13.5" fill="#f3e8d2"/></svg>';
+function chooseScreen(u, acc, isOwner) {
+  if (!document.getElementById("gatePickCss")) { const st = document.createElement("style"); st.id = "gatePickCss"; st.textContent = PICK_CSS; document.head.appendChild(st); }
+  show(`<h2 id="gateTitle">Where to?</h2>${whoCard(u)}
+    <div class="gate-pick">
+      <button type="button" class="gate-dest" id="gHub">${HUB_ART}<span><b>LEAD</b><small>Today, tasks, people, events and the rest of the hub.</small></span></button>
+      <a class="gate-dest" id="gGame" href="gala.html${esc(galaKeep())}">${GAME_ART}<span><b>Work the Room</b><small>The game for learning the gala guest list.${esc(galaDays())}</small></span></a>
+    </div>${foot(u)}`);
+  $("#gHub").onclick = e => {
+    e.currentTarget.disabled = true;
+    try { sessionStorage.setItem(DEST_KEY, "hub"); } catch (er) { /* storage blocked: they'll be asked again next time */ }
+    loadHub(u, acc, isOwner).catch(er => fail("Something went wrong while loading", er));
+  };
 }
 
 function problem(u, text) { show(`<h2 id="gateTitle">Can't sign in with this account</h2>${whoCard(u)}<p>${esc(text)}</p>${foot(u)}`); }
@@ -323,7 +373,7 @@ function mountAccount(u, acc, isOwner) {
       <h4>${esc(name)}</h4><div class="s">${esc(u.email)}</div>
       <div class="s">${isOwner ? "Owner · " : ""}${esc(roleLabel(acc.role))}${acc.center ? " · " + esc(centerName(acc.center)) : ""}</div>${trial}
       ${picker}
-      <div class="acts">${isOwner ? `<a class="btn sm" href="admin.html${esc(keep())}">Owner page</a>` : ""}<button type="button" class="btn sm" data-acct-out>Sign out</button></div>
+      <div class="acts">${isOwner ? `<a class="btn sm" href="admin.html${esc(keep())}">Owner page</a>` : ""}${GALA || isOwner ? `<a class="btn sm" href="gala.html${esc(galaKeep())}">Work the Room</a>` : ""}<button type="button" class="btn sm" data-acct-out>Sign out</button></div>
       ${OFFLINE ? '<p class="s" style="margin-top:10px">Offline test: made-up data, nothing is saved anywhere.</p>' : ""}
     </div>`;
   const anchor = $("#themeToggle");

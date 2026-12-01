@@ -6,6 +6,9 @@ LEAD-Ops-Hub*.html
 *.json
 # Name lists
 *.csv
+# The gala game's guest list (names, tables, photos) and the one-file game that has it inside
+gala-roster*
+Work-the-Room*.html
 # The build tool's private list of personal wording
 personal-patches*
 # A place for private files if you ever need one inside this folder

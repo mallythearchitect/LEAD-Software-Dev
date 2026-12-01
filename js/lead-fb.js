@@ -135,3 +135,18 @@ export const logActivity = d => fs.addDoc(fs.collection(db, "activity"), { ...d,
 export const watchActivity = (cb, onErr) => watch(fs.query(fs.collection(db, "activity"), fs.orderBy("at", "desc"), fs.limit(40)), cb, onErr);
 export async function getAI() { return data(await fs.getDoc(ref("system", "ai"))); }
 export async function getFeedbackHook() { return data(await fs.getDoc(ref("system", "feedbackHook"))); }
+
+// ---------------------------------------------------------------- the gala game (gala.html): the guest list, saved games, the team board
+// Each of these mirrors a gala block in firestore.rules; dev/mock-fb.js has the same functions.
+// The guest list (names, roles, tables, photos) lives in gala/roster as one piece of text, never in the code.
+export async function getGalaInfo() { return data(await fs.getDoc(ref("gala", "info"))); }
+export const setGalaInfo = d => fs.setDoc(ref("gala", "info"), { ...d, by: meEmail(), at: fs.serverTimestamp() }, { merge: true });
+export async function getGalaRoster() { return data(await fs.getDoc(ref("gala", "roster"))); }
+export const setGalaRoster = d => fs.setDoc(ref("gala", "roster"), { json: String(d.json), rev: String(d.rev || ""), count: Number(d.count) || 0, by: meEmail(), at: fs.serverTimestamp() });
+// One saved game per person (only they can read it) and one score line per person (the team reads those for the board).
+export async function getGalaSave() { return data(await fs.getDoc(ref("galaSaves", meEmail()))); }
+export const setGalaSave = d => fs.setDoc(ref("galaSaves", meEmail()), { email: meEmail(), save: String(d.save), updated: Number(d.updated) || 0, at: fs.serverTimestamp() });
+const galaNum = v => Math.max(0, Math.round(Number(v) || 0));
+export const setGalaScore = d => fs.setDoc(ref("galaScores", meEmail()), { email: meEmail(), name: String(d.name || "").slice(0, 40), points: galaNum(d.points), faces: galaNum(d.faces), roles: galaNum(d.roles),
+  tables: galaNum(d.tables), of: galaNum(d.of), stars: galaNum(d.stars), games: galaNum(d.games), date: String(d.date || "").slice(0, 10), at: fs.serverTimestamp() });
+export const watchGalaBoard = (cb, onErr) => watch(fs.collection(db, "galaScores"), cb, onErr);

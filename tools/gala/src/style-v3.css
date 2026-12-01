@@ -1,0 +1,43 @@
+/* ---------- v3: LEAD branding and artwork ---------- */
+:root{--l-yellow:#FAAB0B;--l-green:#35AD2F;--l-orange:#F65F0B;--l-blue:#2F60DB;--l-navy:#193069}
+.hero{position:relative;overflow:hidden;background:#15213a;color:#fff;border-radius:22px;padding:14px 16px 16px;border:1px solid var(--line)}
+.hero-art{position:absolute;right:0;bottom:0;width:100%;height:100%;pointer-events:none}
+.hero-top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero-brand{display:flex;align-items:center;gap:8px;min-width:0;border-radius:12px;text-decoration:none}
+.src .link{display:inline-block;text-decoration:none}
+.hero-logo{display:block;height:30px;width:auto;background:#fff;border-radius:10px;padding:5px 9px;box-sizing:content-box}
+.hero h1{position:relative;margin-top:22px;font-size:34px;line-height:1;color:#fff;max-width:56%}
+.hero .sub{position:relative;color:#c9d4ea;margin-top:8px;font-size:14px;line-height:1.3;max-width:56%}
+.hero .bars{margin-top:12px}
+.hero .icon{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.26);color:#fff}
+.hero .icon.me{background:#fff;color:#193069;border-color:#fff}
+@media(min-width:560px){.hero{padding:18px 22px 22px}.hero h1{font-size:42px;margin-top:30px}}
+.bars{position:relative;display:flex;gap:4px;align-items:center}
+.bars i{display:block;height:6px;border-radius:6px}
+.bars i:nth-child(1){width:26px;background:var(--l-yellow)}
+.bars i:nth-child(2){width:34px;background:var(--l-green)}
+.bars i:nth-child(3){width:42px;background:var(--l-orange)}
+.bars i:nth-child(4){width:50px;background:var(--l-blue)}
+.headline{margin-top:18px}
+.badge{width:40px;height:46px;flex:none}
+.career{background:#15213a}
+.career-top{align-items:center;justify-content:flex-start;gap:12px}
+.career .cp{display:flex;flex-direction:column;line-height:1.1}
+.career .cp em{margin:3px 0 0}
+.career .rk{margin-left:auto}
+.mode{border-top:5px solid var(--mc,var(--line));padding-top:12px}
+.mode .pic{width:60px;height:60px}
+.pic.lg{width:56px;height:56px;flex:none}
+.art-row{display:flex;gap:12px;align-items:center;padding-right:44px}
+.art-row h2{padding-right:0}
+.art-row .badge{width:44px;height:50px}
+.res .art-row{padding-right:0}
+.res .bars{margin:6px 0 2px}
+.rankup{display:flex;align-items:center;gap:10px}
+.rankup .badge{width:34px;height:40px}
+.door-ic{width:16px;height:16px;vertical-align:-3px;margin-right:5px}
+.board{position:relative;overflow:hidden}
+.board::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:linear-gradient(90deg,var(--l-yellow) 0 25%,var(--l-green) 25% 50%,var(--l-orange) 50% 75%,var(--l-blue) 75% 100%)}
+.setup{margin-top:4px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.setup p{margin:0}
+.setup .acts{margin-top:12px}
