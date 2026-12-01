@@ -4,7 +4,7 @@
    refuses everyone else, so this page is a convenience, not the lock. */
 import { CENTERS, ROLES, ROLE_ORDER, roleLabel, centerName, PAGES, TRIAL_DAYS, rosterMatches, nameScore, bundleOps, unbundleOps, refId, SCOPED, ORGWIDE, PERSONAL, FEEDBACK_FORMS } from "./lead-core.js";
 import { demoBundle, DEMO_OTHERS_LABEL } from "./demo-data.js";
-import { isUnlocked, lockAgain } from "./lock.js";
+import { lockAgain } from "./lock.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -623,8 +623,6 @@ async function route() {
   catch (e) { console.error(e); main(`<div class="card"><h2>Couldn't load the owner page</h2><p class="muted">${esc(denied(e))}</p><button class="btn pri" onclick="location.reload()">Try again</button></div>`); }
 }
 async function start() {
-  // The team password is typed on the hub's front page; come back here after.
-  if (!(await isUnlocked())) { location.replace("./" + keep()); return; }
   $("#backLink").href = "./" + keep();
   $("#outBtn").onclick = () => ACTIONS.signout();
   try { FBX = await import(OFFLINE ? "./dev/mock-fb.js" : "./lead-fb.js"); }

@@ -1,6 +1,6 @@
-/* LEAD — team edition: the team password, sign-in, then loading the hub.
-   The card stays up until this browser is unlocked with the team password (js/lock.js), the person is
-   signed in, approved by the hub's owner and (for
+/* LEAD — team edition: sign-in, then loading the hub.
+   There is no password screen in front of sign-in any more (removed Dec 2026). The card stays up until
+   the person is signed in, approved by the hub's owner and (for
    levels tied to one center) has picked their center. Then only the data their level may see is
    loaded, the hub gets its database connection (window.__FB) and starts. While the gala game is on,
    people first pick between the hub and the game (gala.html); arriving with ?next=gala (sent here by
@@ -11,7 +11,7 @@
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "";
 const stamped = p => p + (VERSION ? "?v=" + encodeURIComponent(VERSION) : "");
 // Both are loaded with gate.js's own build stamp, so a new gate never runs against a cached old copy.
-const [{ CENTERS, CENTER_IDS, ROLES, OWNER_VIEWS, roleLabel, centerName, grantsForPages, tierAllowed, assembleData, makeHubDB, FEEDBACK_FORMS }, { isUnlocked, lockScreen, lockAgain, verify }] =
+const [{ CENTERS, CENTER_IDS, ROLES, OWNER_VIEWS, roleLabel, centerName, grantsForPages, tierAllowed, assembleData, makeHubDB, FEEDBACK_FORMS }, { lockAgain, verify }] =
   await Promise.all([import(stamped("./lead-core.js")), import(stamped("./lock.js"))]);
 
 const $ = s => document.querySelector(s);
@@ -45,7 +45,7 @@ const fmtDate = d => d.toLocaleDateString(undefined, { month: "short", day: "num
 const placeFor = id => id === "east-hartford" ? "LEAD Greater Hartford" : CENTER_IDS.includes(id) ? "LEAD " + centerName(id) : "LEAD";
 
 async function signOut() {
-  lockAgain();                                     // signing out locks this device again
+  lockAgain();                                     // forget an unlock saved by the old password screen
   try { await FBX.signOut(); } catch (e) { /* signed out already */ }
   location.replace(location.pathname + keep());
 }
@@ -406,7 +406,6 @@ function mountAccount(u, acc, isOwner) {
 
 // ---------------------------------------------------------------- start
 async function main() {
-  if (!(await isUnlocked())) await lockScreen($("#gateBody"), OFFLINE ? "Offline test: made-up people and data. Nothing leaves this computer." : "");
   loading("Checking sign-in…");
   try { FBX = await import(stamped(OFFLINE ? "./dev/mock-fb.js" : "./lead-fb.js")); }
   catch (e) { return fail("Couldn't load the sign-in screen", e); }
