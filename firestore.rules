@@ -47,7 +47,7 @@ service cloud.firestore {
     function contacts() { return ['edits', 'added', 'people', 'board', 'letters']; }
     function work() { return ['tasks', 'due', 'ready', 'proposals', 'meetings']; }
     function owned() { return ['shifts', 'signers']; }
-    function reserved() { return ['access', 'system', 'roster', 'requests', 'ref', 'presence', 'directory', 'messages', 'feedback', 'codes', 'activity']; }
+    function reserved() { return ['access', 'system', 'roster', 'requests', 'ref', 'presence', 'directory', 'messages', 'feedback', 'codes', 'activity', 'gala', 'galaScores', 'galaSaves']; }
 
     // r is the stored document (resource), which is null when it doesn't exist yet.
     function inMine(r) { return myCenter() != '' && (r.data.center == myCenter() || r.data.center == 'all'); }
@@ -200,6 +200,34 @@ service cloud.firestore {
     match /codes/{center} {
       allow get: if isOwner() || (live() && (lead() || myCenter() == center));
       allow list, write: if isOwner();
+    }
+
+    // ---------------------------------------------------------------- the gala game (gala.html)
+    // The guest list for the game: names, roles, tables and photos (gala/roster), plus a small note
+    // saying the game is on (gala/info). It lives here and never in the code. Everyone who has been
+    // let in can read it; the owner, coordinators and executives load and change it.
+    match /gala/{id} {
+      allow read: if isOwner() || live();
+      allow write: if isOwner() || (live() && lead());
+    }
+    // One score line per person for the team board, written only by that person.
+    match /galaScores/{e} {
+      allow read: if isOwner() || live();
+      allow create, update: if signedIn() && live() && e == me()
+        && teamDoc().keys().hasOnly(['email', 'name', 'points', 'faces', 'roles', 'tables', 'of', 'stars', 'games', 'date', 'at'])
+        && teamDoc().email == me() && teamDoc().name is string && teamDoc().name.size() <= 40
+        && teamDoc().points is number && teamDoc().points >= 0
+        && teamDoc().date is string && teamDoc().date.size() <= 10
+        && teamDoc().at == request.time;
+      allow delete: if isOwner() || (signedIn() && e == me());
+    }
+    // Each person's own saved game, so it follows them from phone to laptop. Only they can read or change it.
+    match /galaSaves/{e} {
+      allow get, delete: if signedIn() && e == me();
+      allow create, update: if signedIn() && live() && e == me()
+        && teamDoc().keys().hasOnly(['email', 'save', 'updated', 'at'])
+        && teamDoc().email == me() && teamDoc().save is string && teamDoc().save.size() < 200000
+        && teamDoc().at == request.time;
     }
 
     // Who owns the hub. Claimed once; to hand it over, change it in the Firebase console.

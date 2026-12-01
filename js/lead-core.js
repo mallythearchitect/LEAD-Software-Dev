@@ -51,7 +51,7 @@ export const CONTACTS = ["edits", "added", "people", "board", "letters"];
 export const WORK = ["tasks", "due", "ready", "proposals", "meetings"];
 export const OWNED = ["shifts", "signers"];           // a trial sees only the ones they logged
 export const LEADS_ONLY = ["meta", "cv"];             // goals and settings: coordinators, executives, the owner
-export const RESERVED = ["access", "system", "roster", "requests", "ref", "presence", "directory", "messages", "feedback", "codes", "activity"];
+export const RESERVED = ["access", "system", "roster", "requests", "ref", "presence", "directory", "messages", "feedback", "codes", "activity", "gala", "galaScores", "galaSaves"];
 // The two feedback forms (Ask LEAD → /feedback). The hub renders them; the owner page labels the CSV with them.
 export const FEEDBACK_FORMS = {
   training:{title:"Training feedback",blurb:"About a presentation or training session (about 40 minutes).",qs:[

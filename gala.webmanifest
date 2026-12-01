@@ -1,0 +1,21 @@
+{
+ "name": "Work the Room",
+ "short_name": "Work the Room",
+ "start_url": "gala.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#15213a",
+ "theme_color": "#15213a",
+ "icons": [
+  {
+   "src": "img/gala-touch-icon.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "img/gala-icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml"
+  }
+ ]
+}

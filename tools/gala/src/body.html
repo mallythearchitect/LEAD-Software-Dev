@@ -1,0 +1,85 @@
+<main id="home" class="home">
+  <header class="hero">
+    <div id="heroArt"></div>
+    <div class="hero-top">
+      <a class="hero-brand" id="heroHub" aria-label="LEAD"><img class="hero-logo" id="heroLogo" alt="LEAD"></a>
+      <div class="top-btns">
+        <button class="icon me" id="btnMe" aria-label="Your score and save"></button>
+        <button class="icon" id="btnSound" aria-label="Sound"></button>
+        <button class="icon" id="btnHelp" aria-label="How it works and settings">?</button>
+      </div>
+    </div>
+    <h1>Work the Room</h1>
+    <p class="sub" id="heroSub">Gala elected officials. December 12, 2026.</p>
+    <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  </header>
+  <p class="headline" id="headline">Loading the guest list…</p>
+  <div id="setup"></div>
+  <button class="play" id="btnPlay" hidden></button>
+  <button class="career" id="career" hidden aria-label="Your career score"></button>
+  <div class="tiles" id="tiles"></div>
+  <div id="edNote"></div>
+  <section class="sec">
+    <div class="sec-h"><h2>Games</h2></div>
+    <div class="modes" id="modes"></div>
+  </section>
+  <section class="sec">
+    <div class="sec-h"><h2>At the door</h2><button class="link" id="btnChart">Seating chart</button></div>
+    <div class="lineup" id="lineup"></div>
+    <div class="legend small">
+      <span class="st st2"><i></i>Known</span><span class="st st1"><i></i>Learning</span><span class="st st0"><i></i>Not tried</span>
+      <span>Tap a face to check yourself.</span>
+    </div>
+  </section>
+  <p class="src"><a class="link" id="hubLink" hidden>Open the LEAD hub</a></p>
+  <p class="src" id="src" style="margin-top:6px"></p>
+</main>
+
+<div id="game" class="game" hidden>
+  <div class="hud">
+    <button class="icon" id="btnPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+    <div class="timer num" id="timer" hidden><span id="timerT"></span></div>
+    <div class="hl"><div class="lives" id="lives"></div><span class="left num" id="left"></span></div>
+    <div class="hud-r"><span class="combo num" id="combo" hidden></span><span class="score num" id="score" aria-label="Score">0</span></div>
+  </div>
+  <div class="rushbar" id="rushbar" hidden><i id="timerI"></i></div>
+  <div class="banner" id="banner" aria-live="polite"></div>
+  <div class="board" id="board"></div>
+  <div class="door">
+    <div class="door-h"><b id="doorLbl">The door</b><span id="coming"></span></div>
+    <div class="slots" id="slots"></div>
+  </div>
+</div>
+
+<div id="stage" class="game" hidden>
+  <div class="hud">
+    <button class="icon" id="sPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+    <div class="hl"><div class="lives" id="sLives"></div><span class="left num" id="sLeft"></span></div>
+    <div class="hud-r"><span class="combo num" id="sCombo" hidden></span><span class="score num" id="sScore" aria-label="Score">0</span></div>
+  </div>
+  <div class="rushbar" id="sBar" hidden><i id="sBarI"></i></div>
+  <div class="banner" id="sBanner" aria-live="polite"></div>
+  <div class="stage-body" id="sBody"></div>
+</div>
+
+<div id="card" class="card" hidden><div class="card-in" role="dialog" aria-label="Greet the guest">
+  <div class="pbar" id="pbar"><i id="pbarI"></i></div>
+  <div class="card-top"><img id="cardImg" alt="Guest photo"><div class="who" id="cardWho"></div></div>
+  <div class="q" id="cardQ"></div>
+  <div class="opts" id="cardOpts"></div>
+  <div class="wait" id="cardWait"></div>
+</div></div>
+
+<div id="coach" hidden>
+  <div class="coach-block" id="coachBlock"></div>
+  <div class="coach-hole none" id="coachHole"></div>
+  <div class="coach-bub" id="coachBub" role="dialog" aria-live="polite" aria-label="Walkthrough">
+    <p id="coachTxt"></p>
+    <div class="coach-row"><span class="coach-n" id="coachN"></span><button class="link" id="coachSkip">Skip</button><span class="coach-acts" id="coachActs"></span></div>
+  </div>
+</div>
+
+<div id="pop" class="pop" hidden><div class="pop-in" role="dialog" aria-modal="true">
+  <button class="icon pop-x" id="popX" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div id="popBody"></div>
+</div></div>

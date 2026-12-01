@@ -42,12 +42,28 @@ The **owner** (the first person to claim the hub) sees and changes everything an
 | `js/firebase-config.js` | Which Firebase project to use. These values are meant to be public. |
 | `js/demo-data.js` | Made-up demo data for all 7 centers (invented names, 555-01xx phones, example.org emails). |
 | `admin.html`, `js/admin.js` | The owner page: waiting list, people, name list, data. |
+| `gala.html`, `js/gala.js` | Work the Room, the game for learning the gala guest list. `gala.js` checks sign-in, then gives the game its guest list, saved games and team board from the database. `gala.html` is built by `tools/gala/build_gala.py`, don't edit by hand. |
+| `js/gala-game.js` | The game itself. Built by the same tool. It holds no names. |
+| `tools/gala/` | The game's source (`src/`) and its build tool. |
 | `firestore.rules` | The lock. Paste into Firebase console → Firestore → Rules → Publish after every change. |
 | `js/dev/mock-fb.js` | A pretend database for testing on your own computer. Only works on `localhost`. |
 | `tools/team-ui.js`, `tools/team.css` | The team home (Campaign, My role, Tools & resources, How LEAD runs), the project board, Calendar with the center switcher and keyholder codes, Settings and Who's who for everyone, the Ask LEAD assistant, and the tutorial (a guided tour that lights up each part and says what feeds it; Tutorial and Give feedback sit in the top bar). Added to `js/app.js` and `index.html` by the build. |
 | `tools/make_lock.py`, `tools/make_codes.py` | Make a new team-password check value, or scramble a center's door/Wi-Fi/computer codes with the team password (pasted on the owner page). |
 | `tools/split_hub.py`, `tools/gate.*` | The build tool and the sign-in screen's markup and styles. |
 | `img/` | LEAD's logo, wordmark and icons. |
+
+## The gala game (Work the Room)
+
+A game for learning who is coming to the gala: faces, names, roles and tables. Four games, a career score and a live team board.
+
+- **Where the guest list lives.** In the team database (`gala/roster`), never in this repo. The code in `js/gala-game.js` has no names in it. Photos travel inside the guest list.
+- **Turning it on.** The owner, a coordinator or an executive opens `gala.html`, taps **Load the guest list file** and picks the private guest list file (`gala-roster.private.json`). From then on everyone who has been let in can play.
+- **The choice at sign-in.** While the game is on, people who sign in pick between LEAD (the hub) and Work the Room. `./?hub` goes straight to the hub. A coordinator can switch the choice off on the game page (? → Guest list → Offer the game at sign-in); the game page keeps working.
+- **Changing a table.** A coordinator opens a face on the game page → Seating changed? → Save for everyone.
+- **Saved games and the team board.** Each person's saved game follows their account (`galaSaves`, only they can read it). One score line per person (`galaScores`) feeds the team board.
+- **Rules.** The three collections above have their own blocks in `firestore.rules`. Publish the rules before the team uses the game. Until then only the owner can use it.
+- **Rebuilding.** `python3 -I tools/gala/build_gala.py <this repo folder>` rewrites `gala.html`, `js/gala-game.js`, the icon and the manifest. Add a private guest list file and a private folder outside this repo to also get the one-file version of the game, which has the guest list inside and must stay out of this repo.
+- **Trying it offline.** `http://localhost:8766/gala.html?offline&as=owner`, then load a guest list file.
 
 ## Testing on your own computer (no Firebase needed)
 
@@ -80,6 +96,7 @@ Change `firestore.rules` and the matching functions in `js/lead-core.js` togethe
 ## Never commit
 
 - The unlocked hub file (`LEAD Ops Hub ….html`), any `.json` data or backup, the name list (`.csv`), `personal-patches.json`.
+- The gala guest list (`gala-roster….json`) and the one-file game with the guest list inside (`Work-the-Room….html`).
 - Passwords, the team password, center codes, API keys, phone numbers, or anyone's personal details, including in issues and commit messages.
 
 `.gitignore` blocks the usual ones, but check `git status` before every commit.
