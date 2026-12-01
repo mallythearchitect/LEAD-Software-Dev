@@ -3,7 +3,8 @@
    link) sign-in plus the owner letting the person in, enforced by firestore.rules on Google's servers.
    The team password still guards two things inside the hub: the signers list (verify, below) and each
    center's door, Wi-Fi and computer codes (scrambled with it, see tools/make_codes.py).
-   To bring the password screen back, call lockScreen() at the top of main() in js/gate.js again:
+   To bring the password screen back, undo the commit that removed it, or in js/gate.js add isUnlocked
+   and lockScreen back to the names taken from this file and put this line first in main():
      if (!(await isUnlocked())) await lockScreen($("#gateBody"), "");
 
    Only a salted check value is stored here (PBKDF2-SHA256, 600,000 rounds, then SHA-256), never the
