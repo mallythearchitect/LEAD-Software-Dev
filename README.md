@@ -51,6 +51,7 @@ The **owner** (the first person to claim the hub) sees and changes everything an
 | `tools/bills-ui.js`, `tools/bills.css` | Bill Watch, the hub's page for education bills, hearings, city items and who we know. Added to `js/app.js` and `index.html` by `tools/fold_bills.py`. |
 | `tools/fold_bills.py` | Puts Bill Watch into the built hub. Run it after changing either file above. It doesn't need the private hub file. |
 | `tools/bills/fetch_bills.py`, `.github/workflows/bill-watch.yml` | The scheduled job that pulls the General Assembly's public data files and rewrites `data/bill-feed.json`. |
+| `tools/bills/alerts.gs` | Bill Watch alerts: a Google Apps Script that emails people when a hearing is set and before sign-up closes. It runs in the owner's Google account, not on this site. |
 | `data/bill-feed.json` | Bill Watch's state feed: education bills, hearings and legislators. Public record only. Written by the job, don't edit by hand. |
 | `tools/make_lock.py`, `tools/make_codes.py` | Make a new team-password check value, or scramble a center's door/Wi-Fi/computer codes with the team password (pasted on the owner page). |
 | `tools/split_hub.py`, `tools/gate.*` | The build tool and the sign-in screen's markup and styles. |
@@ -84,6 +85,14 @@ The hub's page for the legislative session (Home → Advocacy → Bill Watch). S
 - **Running the job by hand.** GitHub → Actions → Bill Watch refresh → Run workflow. If the state's site is down the job fails and the last good file stays in place.
 - **The state's certificate.** cga.ct.gov leaves out its middle certificate, which browsers fetch on their own and scripts don't. The fetcher fetches it the same way browsers do and still checks the chain against the machine's trusted roots (`chain_context()`).
 - **Trying it offline.** `http://localhost:8766/?offline&as=coord`, then Home → Advocacy → Bill Watch.
+
+### Bill Watch alerts (email)
+
+`tools/bills/alerts.gs` is a Google Apps Script. It reads the same public feed file once an hour and sends email from the Google account it is installed in. It never touches the team database, so it knows about every education hearing but not which bills LEAD starred.
+
+For each hearing (Education Committee hearings, plus any hearing with a charter or school choice bill) it sends, once each: **Hearing set** (the hour it shows up), **More bills added**, **In 2 days**, **Last call** (the morning before, when sign-up to speak usually closes), and **The day after** (only to the person who installed it, to log what LEAD did). It also sends one note when a charter or school choice bill moves forward.
+
+Set-up is in the comment at the top of the file: paste it into a new project at script.google.com, run `sendTest` (one sample, only to you), then run `turnOn`. It emails only the person who installed it until addresses are put in `SEND_TO`. Those addresses live in that person's copy of the script, never in this repo. `turnOff` stops it. Sending is free; Google caps scripts at 100 recipients a day on a personal account.
 
 ## Testing on your own computer (no Firebase needed)
 
