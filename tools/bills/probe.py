@@ -92,68 +92,81 @@ def text(body, n=3000):
     t = re.sub(r"\s+", " ", t)
     print(t[:n])
 
-b = get("https://www.cga.ct.gov/asp/menu/legdownload.asp")
-links(b, r"ftp|csv|data|download|txt|zip|xml|json")
-i = (b or b"").decode("utf-8", "replace").lower().find("legislative information download")
-text((b or b"")[max(0, i - 200):] if b else None, 3500)
 
-b = get("https://www.cga.ct.gov/ftp/pub/data/")
-links(b)
-show(b, 600)
+import csv, collections, json
+BASE = "https://www.cga.ct.gov/ftp/pub/data/"
+def table(name):
+    b = get(BASE + name)
+    t = b.decode("utf-8-sig", "replace")
+    return list(csv.DictReader(io.StringIO(t)))
 
-print("\n===== ftp://ftp.cga.ct.gov/pub/data/")
-names = []
-try:
-    print("  resolves to", socket.gethostbyname("ftp.cga.ct.gov"))
-    f = ftplib.FTP()
-    print("  connect:", f.connect("ftp.cga.ct.gov", 21, timeout=25))
-    print("  login:", f.login())
-    f.cwd("/pub/data")
-    print("  cwd ok")
-    lines = []
-    f.retrlines("LIST", lines.append)
-    for ln in lines:
-        print("  ", ln)
-    names = [ln.split()[-1] for ln in lines]
-    for nm in names:
-        if not re.search(r"\.(csv|txt)$", nm, flags=re.I):
-            continue
-        buf = io.BytesIO()
-        try:
-            f.retrbinary("RETR " + nm, buf.write)
-        except Exception as e:
-            print("  RETR failed", nm, repr(e)[:200])
-            continue
-        data = buf.getvalue()
-        t = data.decode("utf-8", "replace")
-        rows = t.splitlines()
-        print(f"\n--- {nm}: {len(data)} bytes, {len(rows)} lines")
-        for r in rows[:4]:
-            print("   ", r[:700])
-        if len(rows) > 6:
-            print("    ...")
-            for r in rows[-2:]:
-                print("   ", r[:700])
-    f.quit()
-except Exception as e:
-    print("FTP FAILED:", repr(e)[:300])
+hist = table("bill_history.csv")
+info = table("bill_info.csv")
+subj = table("subject.csv")
+cref = table("comm_ref.csv")
+comm = table("committee.csv")
+acts = table("actions.csv")
+desc = table("bill_description.csv")
 
-for nm in ["bill_info.csv", "bill_history.csv", "committee.csv", "subject.csv"]:
-    b = get("https://www.cga.ct.gov/ftp/pub/data/" + nm)
-    show(b, 500)
+print("\n##### committees")
+for c in comm:
+    print("  ", c["comm_code"], "|", c["comm_name"], "| active", c["active_flag"], "| type", c["comm_type"])
 
-for u in ["https://www.cga.ct.gov/ed/", "https://www.cga.ct.gov/ed/default.asp"]:
+print("\n##### sess_year counts in bill_info:", collections.Counter(r["sess_year"] for r in info))
+print("##### type_code counts:", collections.Counter(r["type_code"] for r in info))
+print("##### pasa_type counts:", collections.Counter(r["pasa_type"] for r in info))
+
+print("\n##### act_desc frequency (with example qual1/qual2)")
+cnt = collections.Counter(r["act_desc"] for r in hist)
+ex = {}
+for r in hist:
+    ex.setdefault(r["act_desc"], (r["qual1"], r["qual2"], r["sort_order"], r["act_date"]))
+track = {a["act_desc"]: (a["act_code"], a["cbr_column"], a["track_column"]) for a in acts}
+for d, n in cnt.most_common(140):
+    print(f"   {n:5d} | {d} | ex {ex[d]} | action {track.get(d)}")
+
+for bn in ["HB05468", "HB05002", "SB00001", "HB05344"]:
+    print("\n##### history", bn)
+    for r in info:
+        if r["bill_num"] == bn:
+            print("   INFO", json.dumps(r)[:900])
+    for r in sorted((r for r in hist if r["bill_num"] == bn), key=lambda r: (r["act_date"], int(r["sort_order"] or 0))):
+        print("   ", r["act_date"][:10], "|", r["act_desc"], "|", r["qual1"], "|", r["qual2"], "|", r["sort_order"])
+    print("    comm_ref:", [(r["comm_code"], r["comm_ref_dt"][:10]) for r in cref if r["bill_num"] == bn])
+    print("    subjects:", [r["subj_desc"] for r in subj if r["bill_num"] == bn])
+    print("    desc:", [(r["revision"], r["description"]) for r in desc if r["bill_num"] == bn])
+
+print("\n##### subjects that look like education")
+sc = collections.Counter(r["subj_desc"] for r in subj if re.search(r"educ|school|charter|teacher|student|magnet|curricul|literacy|kindergarten|special ed", r["subj_desc"], flags=re.I))
+for d, n in sc.most_common(120):
+    print(f"   {n:4d} | {d}")
+
+print("\n##### bills referred to ED / HED / KID:", collections.Counter(r["comm_code"] for r in cref if r["comm_code"] in ("ED", "HED", "KID", "SED")))
+hit = [r for r in info if re.search(r"charter", r["bill_title"] + " " + r["stmt_purp"], flags=re.I)]
+print("##### bills mentioning charter:", len(hit))
+for r in hit[:40]:
+    print("   ", r["bill_num"], "|", r["bill_title"][:140])
+
+for code in ["ed", "hed", "kid", "app", "sed"]:
+    b = get("https://www.cga.ct.gov/basin/fullcalendar/commevents.php?comm_code=" + code)
+    try:
+        ev = json.loads(b.decode("utf-8", "replace"))
+    except Exception as e:
+        print("  not json:", repr(e)[:100]); continue
+    print("  events:", len(ev), "| types:", collections.Counter(e.get("mtg_type") for e in ev), "| range", min(e["start"] for e in ev) if ev else "", max(e["start"] for e in ev) if ev else "")
+    for e in [e for e in ev if e["start"] >= "2026-01-01"][:14]:
+        print("    ", json.dumps(e)[:420])
+
+for u in ["https://www.cga.ct.gov/basin/fullcalendar/commevents.php?comm_code=ed&start=2026-02-01&end=2026-04-01",
+          "https://www.cga.ct.gov/webapps/cgaevents.asp",
+          "https://www.cga.ct.gov/asp/menu/CGACommCal.asp?comm_code=ed"]:
     b = get(u)
-    links(b, r"calend|hearing|agenda|testimon|bulletin|bill|ics|rss|json|php")
+    t = (b or b"").decode("utf-8", "replace")
+    print("  php/json refs:", sorted(set(re.findall(r'["\']([^"\']*\.(?:php|json|ashx|asmx)[^"\']*)["\']', t)))[:30])
+    show(b, 300)
 
-for u in ["https://www.cga.ct.gov/basin/fullcalendar/commevents.php?comm_code=ed",
-          "https://www.cga.ct.gov/basin/fullcalendar/commevents.php?comm_code=ED",
-          "https://www.cga.ct.gov/basin/fullcalendar/commevents.php",
-          "https://www.cga.ct.gov/calendarofevents.asp",
-          "https://www.cga.ct.gov/asp/menu/CommDocList.asp?comm_code=ed&doc_type=pha",
-          "https://www.cga.ct.gov/asp/menu/CommDocList.asp?comm_code=ed&doc_type=ca",
-          "https://www.cga.ct.gov/asp/cgabillstatus/cgabillstatus.asp?selBillType=Bill&which_year=2026&bill_num=5468"]:
-    b = get(u)
-    show(b, 900)
-    if b and b"<a" in b:
-        links(b, r"calend|hearing|agenda|pha|ics|json|php|TS|testimon", 40)
+leg = table("LegislatorDatabase.csv")
+print("\n##### legislators:", len(leg), "| ED members:", sum(1 for r in leg if ";ED;" in r["committee codes"]))
+print("   keys:", list(leg[0].keys()))
+for r in [r for r in leg if ";ED;" in r["committee codes"]][:4]:
+    print("   ", {k: r[k] for k in ("dist", "office code", "first name", "last name", "home city", "party", "title", "committees chaired", "committees vice chaired", "ranking member", "committee codes", "URL", "email", "capitol phone")})
