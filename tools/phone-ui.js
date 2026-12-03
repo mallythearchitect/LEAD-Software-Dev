@@ -1,13 +1,17 @@
 /* LEAD — each function as its own app, on a phone and on a laptop.
 
-   Each function of the hub is one app: Today, Events, Programming, Meetings, Canvassing, Bill Watch,
-   My role, and Tools & resources. An app is a group of the hub's pages (the same groups Home has always
-   had), so nothing about the data changes: every app reads and saves to the one team database.
+   Each function of the hub is one app: Events, Meetings & programs, Canvassing, Bill Watch, and
+   Tools & resources. An app is a group of the hub's pages (the same groups Home has), so nothing about
+   the data changes: every app reads and saves to the one team database.
 
    What this adds, on top of the hub and the team code:
-     The start screen. After sign-in, "Where to?" shows one big button per app this person can open,
-     plus the LEAD hub and the apps on their own pages (Work the Room, the Owner page). The same screen
-     opens from the Apps button, to swap apps.
+     "Where to?". After sign-in, the same card as the sign-in screen (LEAD's logo, the person's name,
+     a short list of big rows with a picture each) lists LEAD (the hub), one row per app this person
+     can open, and the apps on their own pages (Work the Room, the Owner page). The same card opens
+     from the Apps button, to swap apps.
+     Meetings and Programming are one app, on Home and everywhere else.
+     My profile. The person's own pages (hours, notes) are not an app: they open from the person's
+     name on "Where to?", and from Me on a phone.
      Inside an app. Only that app shows: its name and color, and its own pages as the buttons. On a
      phone the pages are the buttons along the bottom; on a laptop they are a row under the top bar.
      The LEAD hub (Home). Still the place with quick links to everything. On a phone it is shorter:
@@ -24,6 +28,7 @@ const PH_MQ=matchMedia("(max-width:700px)");
 const PH={panel:"",start:false,afterTour:false};
 const PH_NOTE={campaign:"The numbers across your centers",role:"Your hours and your notes",tools:"Training, who's who, links and settings",runs:"How the center runs"};
 const PH_HOME={ready:"events"};          // Event readiness sits with the Events app
+const PH_SIDE={campaign:"hub",role:"me"}; // not rows on "Where to?": Today is part of LEAD, and My role is the person's profile
 const PH_SHORT={approved:"Approved",board:"Board",people:"People",programs:"Programs",letters:"Letters",resources:"Resources",guide:"Guide",sig:"Signature",playbook:"Training",org:"Who's who",ready:"Readiness",hours:"Hours",team:"Canvass",center:"Calendar",cultures:"Cultures",settings:"Settings",proposals:"Proposals",meetings:"Meetings",events:"Events",tasks:"Tasks",bills:"Bill Watch",today:"Today",map:"Map",log:"Notes"};
 const PH_DEST="lead_dest";               // this browser tab has already picked where to go
 const PH_IC={
@@ -45,10 +50,43 @@ const phShort=p=>PH_SHORT[p.id]||appName(p);
 function phPicked(){try{sessionStorage.setItem(PH_DEST,"hub");}catch(e){}}
 function phHasPicked(){try{return sessionStorage.getItem(PH_DEST)==="hub";}catch(e){return true;}}
 
+/* The pictures on "Where to?": a navy square with LEAD's four colors, the same family as the two the
+   sign-in card had (the stacked bars for LEAD, the ring of seats for Work the Room). */
+const PH_ART={
+  hub:'<rect x="9" y="11" width="32" height="9" rx="4.5" fill="#FAAB0B"/><rect x="9" y="22.5" width="37" height="9" rx="4.5" fill="#35AD2F"/><rect x="9" y="34" width="42" height="9" rx="4.5" fill="#F65F0B"/><rect x="9" y="45.5" width="46" height="9" rx="4.5" fill="#2F60DB"/>',
+  gala:["#FAAB0B","#35AD2F","#F65F0B","#2F60DB","#FAAB0B","#35AD2F","#F65F0B","#2F60DB"].map((c,i)=>`<circle cx="${(32+22*Math.cos(i*Math.PI/4)).toFixed(1)}" cy="${(32+22*Math.sin(i*Math.PI/4)).toFixed(1)}" r="4.2" fill="${c}"/>`).join("")+'<circle cx="32" cy="32" r="13.5" fill="#f3e8d2"/>',
+  events:'<rect x="20" y="9" width="5" height="11" rx="2.5" fill="#FAAB0B"/><rect x="39" y="9" width="5" height="11" rx="2.5" fill="#FAAB0B"/><rect x="11" y="14" width="42" height="40" rx="8" fill="#f3e8d2"/><path d="M11 22a8 8 0 0 1 8-8h26a8 8 0 0 1 8 8v5H11z" fill="#F65F0B"/><circle cx="22" cy="36" r="3.6" fill="#2F60DB"/><circle cx="32" cy="36" r="3.6" fill="#35AD2F"/><circle cx="42" cy="36" r="3.6" fill="#FAAB0B"/><circle cx="22" cy="46" r="3.6" fill="#35AD2F"/><circle cx="32" cy="46" r="3.6" fill="#F65F0B"/>',
+  meetings:'<rect x="9" y="10" width="33" height="21" rx="8" fill="#FAAB0B"/><path d="M15 28v9l9-9z" fill="#FAAB0B"/><rect x="15" y="16" width="21" height="3.6" rx="1.8" fill="#193069" opacity=".55"/><rect x="15" y="22.5" width="13" height="3.6" rx="1.8" fill="#193069" opacity=".55"/><rect x="23" y="33" width="32" height="20" rx="8" fill="#35AD2F"/><path d="M49 51v7l-9-7z" fill="#35AD2F"/><circle cx="32" cy="43" r="2.7" fill="#f3e8d2"/><circle cx="39" cy="43" r="2.7" fill="#f3e8d2"/><circle cx="46" cy="43" r="2.7" fill="#f3e8d2"/>',
+  canvassing:'<rect x="15" y="13" width="34" height="42" rx="7" fill="#f3e8d2"/><rect x="24" y="8" width="16" height="10" rx="4.5" fill="#F65F0B"/><rect x="21" y="25" width="22" height="4.6" rx="2.3" fill="#2F60DB"/><rect x="21" y="34" width="22" height="4.6" rx="2.3" fill="#35AD2F"/><rect x="21" y="43" width="14" height="4.6" rx="2.3" fill="#FAAB0B"/>',
+  advocacy:'<path d="M32 9 55 24H9z" fill="#FAAB0B"/><rect x="13" y="27" width="6.5" height="19" rx="2.5" fill="#f3e8d2"/><rect x="23.5" y="27" width="6.5" height="19" rx="2.5" fill="#f3e8d2"/><rect x="34" y="27" width="6.5" height="19" rx="2.5" fill="#f3e8d2"/><rect x="44.5" y="27" width="6.5" height="19" rx="2.5" fill="#f3e8d2"/><rect x="9" y="48.5" width="46" height="6.5" rx="3.2" fill="#F65F0B"/>',
+  tools:'<rect x="10" y="10" width="20" height="20" rx="6" fill="#FAAB0B"/><rect x="34" y="10" width="20" height="20" rx="6" fill="#35AD2F"/><rect x="10" y="34" width="20" height="20" rx="6" fill="#F65F0B"/><rect x="34" y="34" width="20" height="20" rx="6" fill="#2F60DB"/>',
+  owner:'<path d="M32 9l18 6.5V30c0 12-7.5 20-18 25-10.5-5-18-13-18-25V15.5z" fill="#f3e8d2"/><path d="M23.5 31.5l6.5 6.5L41.5 25" fill="none" stroke="#35AD2F" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>'
+};
+const phArt=(k,g)=>PH_ART[k]?`<svg class="ph-art" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#193069"/>${PH_ART[k]}</svg>`:`<span class="ph-art ph-art-any">${g?tileFace(g.pages[0]):""}</span>`;
+
+/* ---------- Meetings and Programming are one app ---------- */
+/* One section on Home, one row on "Where to?", one set of pages inside. The pages themselves are
+   untouched; only the grouping and the name change. */
+(function phFold(){
+  const m=TM_SECTIONS.find(s=>s.id==="meetings"),i=TM_SECTIONS.findIndex(s=>s.id==="programming");
+  if(!m||i<0)return;
+  const both=[...m.apps,...TM_SECTIONS[i].apps],order=["meetings","programs","tasks","center","board"];
+  m.apps=[...order.filter(id=>both.includes(id)),...both.filter(id=>!order.includes(id))];
+  m.name="Meetings & programs";m.blurb="Meetings, classes and who does what";
+  TM_SECTIONS.splice(i,1);
+  APPS.forEach(a=>{if(a.row==="programming")a.row="meetings";});
+  const r=ROWS.findIndex(x=>x[0]==="programming");if(r>=0)ROWS.splice(r,1);
+  const n=ROWS.find(x=>x[0]==="meetings");if(n)n[1]=m.name;
+})();
+{const phStat0=tmSectionStat;tmSectionStat=function(s){let r=phStat0(s)||"";
+  if(s&&s.id==="meetings"){try{const ws=weekStart(),we=addDays(ws,6),c=S.sessions.filter(x=>x.date>=ws&&x.date<=we).length;r+=`${r?" · ":""}${c} class${c===1?"":"es"} this week`;}catch(e){}}
+  return r;};}
+
 /* ---------- the apps ---------- */
 function phCount(id){const el=document.querySelector(`.appstrip [data-tab="${id}"] .cnt`);return el&&el.textContent?`<small class="ph-cnt">${esc(el.textContent)}</small>`:"";}
 /* One app per group of pages this person can open. A group with a single page takes that page's name
-   (Today, Bill Watch). Today first, then the sections in Home's order, then the rest. */
+   (Bill Watch). The sections come in Home's order, then the rest. "side" marks the two groups that are
+   not rows on "Where to?": Today (part of LEAD) and the person's own pages (My profile). */
 function phApps(){
   const secs=TM_SECTIONS.map(s=>s.id),names=ROWS.slice();
   APPS.forEach(a=>{if(a.row&&!names.some(r=>r[0]===a.row))names.push([a.row,a.row]);});
@@ -59,28 +97,39 @@ function phApps(){
     const pages=all.slice().sort((x,y)=>at(x)-at(y));if(!pages.length)return null;
     const one=pages.length===1;let stat="";
     if(sec){try{stat=tmSectionStat(sec)||"";}catch(e){}}
-    return {id,pages,name:one?appName(pages[0]):name,tc:(sec&&sec.tc)||pages[0].tc,note:(sec&&sec.blurb)||PH_NOTE[id]||(one?pages[0].desc:"")||"",stat};
+    return {id,pages,side:PH_SIDE[id]||"",name:id==="role"?"My profile":one?appName(pages[0]):name,tc:(sec&&sec.tc)||pages[0].tc,note:(sec&&sec.blurb)||PH_NOTE[id]||(one?pages[0].desc:"")||"",stat};
   }).filter(Boolean);
 }
 const phAppOf=tab=>phApps().find(g=>g.pages.some(p=>p.id===tab))||null;
+const phProfile=()=>phApps().find(g=>g.side==="me")||null;
 /* The apps on their own pages. The account menu already knows who may open each one. */
 function phOutside(){
   const gala=document.querySelector('#acctMenu a[href*="gala.html"]'),own=document.querySelector('#acctMenu a[href*="admin.html"]'),L=[];
-  if(gala)L.push({k:"gala",n:"Work the Room",d:gala.dataset.note||"The game for learning the gala guest list",href:gala.getAttribute("href")});
-  if(own)L.push({k:"owner",n:"Owner page",d:"Let people in",href:own.getAttribute("href")});
+  if(gala)L.push({k:"gala",n:"Work the Room",d:"The game for learning the gala guest list."+(gala.dataset.note?" "+gala.dataset.note+".":""),href:gala.getAttribute("href")});
+  if(own)L.push({k:"owner",n:"Owner page",d:"Let people in, and set levels and centers.",href:own.getAttribute("href")});
   return L;
 }
+const phWho=()=>[FB&&FB.owner?"Owner":"",FB?TM_ROLE_LABEL[FB.role]||"":"",FB&&FB.center&&FB.center!=="all"?tmCenterName(FB.center):""].filter(Boolean).join(" · ");
 
 /* ---------- what the panel shows ---------- */
-/* "Where to?": one big button per app. The start screen, and the way to swap apps. */
-function phLauncherHtml(){
-  const here=S.tab==="home"?null:phAppOf(S.tab),hub=S.tab==="home"&&!PH.start,mark=cur=>cur?`<span class="ph-here">You are here</span>`:"";
-  const tile=g=>{const cur=!!(here&&here.id===g.id);
-    return `<button type="button" class="ph-tile${cur?" cur":""}" data-ph="go" data-id="${esc(g.pages[0].id)}" style="--tc:var(--t-${g.tc})"><span class="ph-ic">${tileFace(g.pages[0])}</span><b>${esc(g.name)}</b><small>${g.stat||esc(g.note)}</small>${mark(cur)}</button>`;};
-  return `<div class="ph-grid ph-launch">
-    <button type="button" class="ph-tile ph-tile-hub${hub?" cur":""}" data-ph="home"><span class="ph-ic ph-ic-hub">${phSvg("hub")}</span><b>LEAD hub</b><small>Today's numbers and quick links to everything</small>${mark(hub)}</button>
-    ${phApps().map(tile).join("")}
-    ${phOutside().map(x=>`<a class="ph-tile ph-out" href="${esc(x.href)}"><span class="ph-ic ph-ic-${x.k}">${phSvg(x.k)}</span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></a>`).join("")}
+/* "Where to?": the sign-in card's look. LEAD's logo, the person (their name opens My profile), then
+   one big row per place to go. It is the start screen, and the way to swap apps. */
+function phWhereHtml(){
+  const me=ME(),start=PH.start,g0=S.tab==="home"?null:phAppOf(S.tab),here=start?"":!g0||g0.side==="hub"?"hub":g0.id;
+  const mark=cur=>cur?`<em class="ph-here">You are here</em>`:"";
+  const row=(tag,cur,attrs,art,name,desc)=>`<${tag} class="ph-dest${cur?" cur":""}" ${attrs}>${art}<span class="ph-dest-t"><b>${esc(name)}</b><small>${esc(desc)}</small></span>${mark(cur)}</${tag}>`;
+  const rows=[row("button",here==="hub",'type="button" data-ph="home"',phArt("hub"),"LEAD","Today, tasks, people, events and the rest of the hub."),
+    ...phApps().filter(g=>!g.side).map(g=>row("button",here===g.id,`type="button" data-ph="go" data-id="${esc(g.pages[0].id)}"`,phArt(g.id,g),g.name,g.note)),
+    ...phOutside().map(x=>row("a",false,`href="${esc(x.href)}" data-out="${x.k}"`,phArt(x.k),x.n,x.d))];
+  const prof=phProfile(),email=tmMe(),name=me.name||email||"You",out=!!document.querySelector("[data-acct-out]");
+  const whoIn=`<span class="acct-av">${esc(tmInitials(name))}</span><span class="ph-who-t"><b>${esc(name)}</b><small>${esc(phWho()||email)}</small></span>`;
+  return `<div class="ph-wt${rows.length>5?" ph-wt-2":""}" role="dialog" aria-modal="true" aria-labelledby="phWtTitle" tabindex="-1">
+    ${start?"":`<button type="button" class="ph-x ph-wt-x" data-ph="close" aria-label="Close">${phSvg("x")}</button>`}
+    <img class="ph-wt-logo" src="img/lead-logo.png" alt="LEAD">
+    <h2 id="phWtTitle">Where to?</h2>
+    ${prof?`<button type="button" class="ph-wt-who${here==="role"?" cur":""}" data-ph="go" data-id="${esc(prof.pages[0].id)}">${whoIn}<span class="ph-wt-prof">My profile${phSvg("go")}</span></button>`:`<div class="ph-wt-who">${whoIn}</div>`}
+    <div class="ph-wt-list ph-launch">${rows.join("")}</div>
+    <div class="ph-wt-foot">${email?`<span>Signed in as ${esc(email)}</span>`:""}${out?`<button type="button" data-ph="signout">Sign out</button>`:""}</div>
   </div>`;
 }
 /* The rest of this app's pages, when there are more than fit along the bottom of a phone. */
@@ -89,12 +138,12 @@ function phMoreHtml(){
   return `<div class="ph-card" style="--tc:var(--t-${g.tc})">${g.pages.map(p=>`<button type="button" class="ph-go" data-ph="go" data-id="${esc(p.id)}"${S.tab===p.id?' aria-current="page"':""}><span class="ph-ic">${tileFace(p)}</span><span class="ph-t"><b>${esc(appName(p))}</b><small>${esc(p.desc||"")}</small></span>${phCount(p.id)}</button>`).join("")}</div>`;
 }
 function phMeHtml(){
-  const me=ME(),x=tmX(),inn=!!(x&&tmAmIn()),dark=document.documentElement.dataset.theme==="dark";
-  const who=[FB&&FB.owner?"Owner":"",FB?TM_ROLE_LABEL[FB.role]||"":"",FB&&FB.center&&FB.center!=="all"?tmCenterName(FB.center):""].filter(Boolean).join(" · ");
+  const me=ME(),x=tmX(),inn=!!(x&&tmAmIn()),dark=document.documentElement.dataset.theme==="dark",prof=phProfile();
   const views=FB?FB.views:VIEW_ORDER,acct=!!document.querySelector(".acct-btn"),out=!!document.querySelector("[data-acct-out]");
   const st=document.getElementById("statusText");
-  const row=(act,title,sub)=>`<button type="button" class="ph-go" data-ph="${act}"><span class="ph-t"><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:""}</span><span class="ph-arrow">${phSvg("go")}</span></button>`;
-  return `<div class="ph-who"><span class="acct-av ph-av">${esc(tmInitials(me.name||tmMe()))}</span><div><b>${esc(me.name||tmMe()||"You")}</b><small>${esc(who)}</small></div></div>
+  const row=(act,title,sub,id)=>`<button type="button" class="ph-go" data-ph="${act}"${id?` data-id="${esc(id)}"`:""}><span class="ph-t"><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:""}</span><span class="ph-arrow">${phSvg("go")}</span></button>`;
+  return `<div class="ph-who"><span class="acct-av ph-av">${esc(tmInitials(me.name||tmMe()))}</span><div><b>${esc(me.name||tmMe()||"You")}</b><small>${esc(phWho())}</small></div></div>
+  ${prof?`<div class="ph-card ph-prof"><p class="ph-card-h">My profile</p>${prof.pages.map(p=>row("go",appName(p),p.desc||"",p.id)).join("")}</div>`:""}
   <div class="ph-card">
     ${x?row(inn?"out":"in",inn?"Check out":"I'm in today",inn?"You're checked in at the office":"Tell the team you're at the office"):""}
     ${row("find","Find","People, events, tasks and pages")}
@@ -116,13 +165,18 @@ function phMeHtml(){
 function phOpen(kind,start){
   const p=document.getElementById("phPanel");if(!p)return;
   PH.panel=kind;PH.start=!!start;
-  const g=kind==="more"?phAppOf(S.tab):null,first=ME().first;
-  const title=kind==="me"?"Me":kind==="more"?(g?g.name:"More"):start?"Where to?":"Apps";
-  const sub=kind==="apps"?(start?`${first?esc(first)+", pick":"Pick"} where you want to start. You can swap any time with Apps.`:"Pick an app to swap to."):"";
-  p.innerHTML=`<div class="ph-panel-in" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="ph-panel-h"><div><h2>${esc(title)}</h2>${sub?`<p>${sub}</p>`:""}</div><button type="button" class="ph-x" data-ph="close" aria-label="Close">${phSvg("x")}</button></div><div class="ph-panel-b">${kind==="me"?phMeHtml():kind==="more"?phMoreHtml():phLauncherHtml()}</div></div>`;
-  p.dataset.kind=kind;p.hidden=false;document.documentElement.classList.add("ph-open");
+  if(kind==="apps")p.innerHTML=phWhereHtml();
+  else{const g=kind==="more"?phAppOf(S.tab):null,title=kind==="me"?"Me":g?g.name:"More";
+    p.innerHTML=`<div class="ph-panel-in" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="ph-panel-h"><div><h2>${esc(title)}</h2></div><button type="button" class="ph-x" data-ph="close" aria-label="Close">${phSvg("x")}</button></div><div class="ph-panel-b">${kind==="me"?phMeHtml():phMoreHtml()}</div></div>`;}
+  p.dataset.kind=kind;p.dataset.rows=String(phOutside().length);p.hidden=false;p.scrollTop=0;document.documentElement.classList.add("ph-open");
   phSync();
-  const f=p.querySelector(".ph-x");if(f&&!phOn())f.focus();
+  const f=p.querySelector(kind==="apps"?".ph-wt":".ph-x");if(f&&!phOn()){try{f.focus({preventScroll:true});}catch(e){}}
+}
+/* The account menu (which says who may open Work the Room and the Owner page) is put on the page a
+   moment after the hub starts. If "Where to?" opened first, draw it again once those rows are known. */
+function phWhereRefresh(){
+  const p=document.getElementById("phPanel");
+  if(p&&PH.panel==="apps"&&p.dataset.rows!==String(phOutside().length))phOpen("apps",PH.start);
 }
 function phClose(){
   if(!PH.panel)return;
@@ -179,10 +233,11 @@ function phSync(){
 }
 
 /* ---------- the LEAD hub on a phone: today, quick links to every app and page, this week ---------- */
+/* My profile is not in this list: on a phone it sits under Me. */
 function phHomeLinks(){
   const card=g=>`<div class="ph-card" style="--tc:var(--t-${g.tc})"><button type="button" class="ph-go" data-go2="${esc(g.pages[0].id)}"><span class="ph-ic">${tileFace(g.pages[0])}</span><span class="ph-t"><b>${esc(g.name)}</b><small>${g.stat||esc(g.note)}</small></span><span class="ph-arrow">${phSvg("go")}</span></button>${g.pages.length>1?`<div class="ph-chips">${g.pages.map(p=>`<button type="button" class="ph-chip" data-go2="${esc(p.id)}">${esc(appName(p))}${phCount(p.id)}</button>`).join("")}</div>`:""}</div>`;
   return `<section class="ph-home" aria-label="Quick links"><div class="ph-home-h"><h2>Quick links</h2></div>
-    ${phApps().map(card).join("")}
+    ${phApps().filter(g=>g.side!=="me").map(card).join("")}
     ${phOutside().map(x=>`<div class="ph-card"><a class="ph-go ph-out" href="${esc(x.href)}"><span class="ph-ic ph-ic-${x.k}">${phSvg(x.k)}</span><span class="ph-t"><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span><span class="ph-arrow">${phSvg("go")}</span></a></div>`).join("")}
   </section>`;
 }
@@ -208,7 +263,7 @@ function phHomeLinks(){
       else{closeOverlay();phOpen(k);}});
     panel.addEventListener("click",e=>{
       if(e.target===panel){phClose();return;}
-      if(e.target.closest("a.ph-out")){phClose();return;}
+      if(e.target.closest("a[data-out],a.ph-out")){phClose();return;}
       const el=e.target.closest("[data-ph]");if(el)phAct(el.dataset.ph,el);});
     panel.addEventListener("change",e=>{if(e.target.closest("[data-viewsel]"))setTimeout(phClose,0);});
   }
@@ -235,39 +290,49 @@ function phHomeLinks(){
 
 /* The guided tour starts from the hub, never on top of "Where to?". A first visit gets the tour
    first and "Where to?" right after it. The "getting around" steps point at the Apps button on a wide
-   screen, and at the bottom buttons and the quick links on a phone. */
+   screen, and at the bottom buttons and the quick links on a phone. The Home step for Meetings now
+   covers the folded-in programs too. */
 if(typeof ttStart==="function"){const phTour0=ttStart;ttStart=function(at){if(PH.panel)phClose();return phTour0(at);};}
 if(typeof ttEnd==="function"){const phTourEnd0=ttEnd;ttEnd=function(f){const was=typeof TT!=="undefined"&&TT.on,r=phTourEnd0(f);
   if(was&&PH.afterTour){PH.afterTour=false;if(!phHasPicked()&&S.tab==="home")phOpen("apps",true);}return r;};}
 if(typeof ttSteps==="function"){const phSteps0=ttSteps;ttSteps=function(){
   const L=phSteps0(),i=L.findIndex(s=>s.title==="Home is one tap away");
+  L.forEach(s=>{if(s.target==='.th-sec2[aria-label="Meetings"]'){s.target='.th-sec2[aria-label="Meetings & programs"]';s.title="Meetings & programs";
+    s.text="Meetings: what was decided and who does what. One tap turns a meeting's next step into a task. Programs: the center's classes and videos, and the Calendar with registration and the keyholder codes.";}});
   if(!phOn()){
     const mine={ch:"Getting around",target:"#phMenuBtn",home:"campaign",title:"Apps: pick or swap",
-      text:"Each part of LEAD is its own app: Events, Programming, Meetings, Canvassing, Bill Watch. <b>Apps</b> opens “Where to?”, with a button for each one. Inside an app, its pages sit in a row under the top bar."};
+      text:"Each part of LEAD is its own app: Events, Meetings & programs, Canvassing, Bill Watch. <b>Apps</b> opens “Where to?”, with a row for each one. Your name on that card opens My profile. Inside an app, its pages sit in a row under the top bar."};
     L.splice(i>=0?i+1:Math.min(1,L.length),0,mine);return L;}
   L.forEach(s=>{if(typeof s.text==="string")s.text=s.text.replace("<b>Tutorial</b> at the top","<b>Me</b> at the bottom");});
   const mine=[
     {ch:"Getting around",target:"#phBar",home:"campaign",title:"The buttons at the bottom",
-      text:"<b>Apps</b> opens “Where to?”, with a button for every app. <b>Home</b> is the LEAD hub. <b>Find</b> searches people, events, tasks and pages. <b>Me</b> has check-in, the dark look, this tutorial and feedback. Inside an app, the middle buttons become that app's own pages."},
+      text:"<b>Apps</b> opens “Where to?”, with a row for every app. <b>Home</b> is the LEAD hub. <b>Find</b> searches people, events, tasks and pages. <b>Me</b> has My profile, check-in, the dark look, this tutorial and feedback. Inside an app, the middle buttons become that app's own pages."},
     {ch:"Getting around",target:".ph-home",home:"campaign",title:"Quick links",
-      text:"Each part of LEAD is its own app: Events, Programming, Meetings, Canvassing, Bill Watch. Tap one to open it, or tap one of its pages to go straight there."}];
+      text:"Each part of LEAD is its own app: Events, Meetings & programs, Canvassing, Bill Watch. Tap one to open it, or tap one of its pages to go straight there."}];
   if(i>=0)L.splice(i,1,...mine);else L.splice(Math.min(1,L.length),0,...mine);
   return L;};}
 
 /* Where to start. A link that ends in #bills, #team, #events and so on opens the hub straight into
    that app: the short addresses (bills.html, canvass.html ...) and the Apps list on the gala game and
-   the owner page use it. Otherwise the first thing after sign-in is "Where to?", once per browser tab. */
+   the owner page use it. Otherwise the first thing after sign-in is "Where to?", once per browser tab.
+   It is decided the moment the sign-in card goes away, so the hub does not flash by first. */
 const PH_START=typeof window.__LEAD_START==="string"?window.__LEAD_START:(location.hash||"").slice(1);   // js/gate.js notes it before sign-in
 (function phStartUp(){
-  const t0=Date.now(),iv=setInterval(()=>{
-    if(Date.now()-t0>60000){clearInterval(iv);return;}
-    const g=document.getElementById("gate");if(g&&!g.hidden)return;
-    clearInterval(iv);
+  const g=document.getElementById("gate");let done=false;
+  const run=()=>{
+    if(done||(g&&!g.hidden))return;
+    done=true;
     const a=/^[a-z]+$/.test(PH_START)&&PH_START!=="home"?appById(PH_START):null;
     if(a&&appOK(a)&&!a.ext){phPicked();if(S.tab==="home")go(a.id);return;}
     if(new URLSearchParams(location.search).has("hub"))phPicked();
     if(phHasPicked()||S.tab!=="home")return;
     if((typeof TT!=="undefined"&&TT.on)||(typeof ttSeen==="function"&&!ttSeen())){PH.afterTour=true;return;}   // the tour goes first
     phOpen("apps",true);
-  },250);
+    setTimeout(phWhereRefresh,0);setTimeout(phWhereRefresh,400);
+  };
+  if(g&&!g.hidden&&typeof MutationObserver==="function"){
+    const mo=new MutationObserver(()=>{if(g.hidden){mo.disconnect();queueMicrotask(run);}});
+    mo.observe(g,{attributes:true,attributeFilter:["hidden"]});
+  }
+  const t0=Date.now(),iv=setInterval(()=>{if(done||Date.now()-t0>60000){clearInterval(iv);return;}run();},250);
 })();
