@@ -1,6 +1,6 @@
 /* LEAD — the Apps list on the pages outside the hub (the gala game, the owner page).
 
-   One small button that opens the same list the hub shows under Apps: LEAD home, each of the hub's apps
+   One small button that opens the same list the hub shows under Apps: the LEAD hub, each of the hub's apps
    this person can open, Work the Room and the Owner page. A link such as ./#bills opens the hub straight
    into that app (tools/phone-ui.js reads it). Keep the names and notes here the same as the hub's. */
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -52,7 +52,7 @@ a.sw-row:hover{background:#eef1f7}
    Returns the button, ready to be placed on the page. */
 export function switchButton(o) {
   if (!document.getElementById("sw-css")) { const st = document.createElement("style"); st.id = "sw-css"; st.textContent = CSS; document.head.appendChild(st); }
-  const list = [{ k: "hub", n: "LEAD home", d: "Today's numbers and every app", href: o.hub, c: "#193069" }];
+  const list = [{ k: "hub", n: "LEAD hub", d: "Today's numbers and quick links to everything", href: o.hub, c: "#193069" }];
   HUB_APPS.filter(a => o.staff || (o.canvass && a[0] === "team")).forEach(a => list.push({ k: a[0], n: a[1], d: a[2], href: o.hub + "#" + a[0], c: a[3] }));
   if (o.game || o.here === "gala") list.push({ k: "gala", n: "Work the Room", d: "The gala game", href: o.game, c: "#e09a06" });
   if (o.admin || o.here === "owner") list.push({ k: "owner", n: "Owner page", d: "Let people in", href: o.admin, c: "#4b5a7a" });
