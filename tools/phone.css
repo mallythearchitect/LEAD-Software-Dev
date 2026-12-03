@@ -110,7 +110,7 @@ html.ph .ph-bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1f
 .ph-bar .ph-i[viewBox] circle[r="1.4"]{fill:currentColor}
 
 /* a phone: the top bar keeps only what a phone needs; the rest is under Me */
-html.ph .ph-menu-btn,html.ph .tb-help,html.ph .theme-toggle,html.ph .topbar .status,html.ph .viewpick,html.ph .appstrip,html.ph .acct .acct-btn{display:none!important}
+html.ph .ph-menu-btn,html.ph .tb-help,html.ph .theme-toggle,html.ph .topbar>.status,html.ph .topbar>.viewpick,html.ph .appstrip,html.ph .acct .acct-btn{display:none!important}
 html.ph .acct{position:absolute;right:0;top:0;width:0;height:0}
 html.ph .topbar{min-height:52px;padding-block:8px}
 html.ph .brand::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-5px 2px 0 2px;flex:none}
