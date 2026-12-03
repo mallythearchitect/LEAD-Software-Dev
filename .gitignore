@@ -19,3 +19,5 @@ _private/
 .DS_Store
 # Local editor and assistant settings
 .claude/
+# Python leftovers
+__pycache__/
