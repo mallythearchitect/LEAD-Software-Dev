@@ -1,0 +1,13 @@
+name: Bill Watch probe (temporary)
+on:
+  push:
+    branches: [bill-watch-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I tools/bills/probe.py
