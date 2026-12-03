@@ -344,22 +344,30 @@ function mountAccount(u, acc, isOwner) {
   const box = document.createElement("div");
   box.className = "acct";
   const trial = acc.role === "trial" && F.until ? `<div class="s">Trial ends ${esc(fmtDate(F.until))}</div>` : "";
-  const picker = wide ? `<div class="grp">Centers to show</div>
-      <div class="acct-cents">${CENTERS.map(c => `<label><input type="checkbox" value="${c.id}" ${!F.viewCenters.length || F.viewCenters.includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
+  // Centers to show: one drop-down, tick as many as you like. It stays shut until it is tapped.
+  const picker = wide ? `<details class="acct-dd" id="acctCents"><summary><span>Centers to show</span><b id="acctCentsSum"></b></summary>
+      <div class="acct-cents">${CENTERS.map(c => `<label><input type="checkbox" value="${c.id}" data-name="${esc(c.name)}" ${!F.viewCenters.length || F.viewCenters.includes(c.id) ? "checked" : ""}> ${esc(c.name)}</label>`).join("")}</div>
       <div class="acts"><button type="button" class="btn sm" data-acct-all>All</button><button type="button" class="btn sm pri" data-acct-save>Show these</button></div>
-      <p class="s" id="acctNote" role="status"></p>` : "";
+      <p class="s" id="acctNote" role="status"></p></details>` : "";
   box.innerHTML = `<button type="button" class="acct-btn" aria-haspopup="true" aria-expanded="false" aria-controls="acctMenu" title="${esc(name)}">
       <span class="acct-av">${avatar(u.photo, name)}</span><span class="acct-name">${esc(name.split(/\s+/)[0])}</span></button>
     <div class="acct-menu" id="acctMenu" hidden>
       <h4>${esc(name)}</h4><div class="s">${esc(u.email)}</div>
       <div class="s">${isOwner ? "Owner · " : ""}${esc(roleLabel(acc.role))}${acc.center ? " · " + esc(centerName(acc.center)) : ""}</div>${trial}
+      <div class="acct-slot" id="acctView"></div>
       ${picker}
+      <div class="acct-slot" id="acctStatus"></div>
       <div class="acts">${isOwner ? `<a class="btn sm" href="admin.html${esc(keep())}">Owner page</a>` : ""}${GALA || isOwner ? `<a class="btn sm" href="gala.html${esc(galaKeep())}" data-note="${esc(galaDays())}">Work the Room</a>` : ""}<button type="button" class="btn sm" data-acct-out>Sign out</button></div>
       ${OFFLINE ? '<p class="s" style="margin-top:10px">Offline test: made-up data, nothing is saved anywhere.</p>' : ""}
     </div>`;
   const anchor = $("#themeToggle");
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor); else $(".topbar").appendChild(box);
   const btn = box.querySelector(".acct-btn"), menu = box.querySelector(".acct-menu");
+  // The View switch and the "Saved for the team" light used to sit in the top bar. They live in this
+  // menu now, so the bar stays clear. The same elements are moved, so the hub keeps updating them.
+  const view = document.querySelector(".topbar > .viewpick"), light = document.querySelector(".topbar > .status");
+  if (view) menu.querySelector("#acctView").appendChild(view);
+  if (light) menu.querySelector("#acctStatus").appendChild(light);
   // On a phone the menu is a sheet along the bottom of the screen. The top bar has a blur effect, which
   // would pin a "fixed" sheet to the bar instead of the screen, so the sheet moves to the page body while open.
   const narrow = matchMedia("(max-width:640px)");
@@ -374,7 +382,13 @@ function mountAccount(u, acc, isOwner) {
   menu.querySelector("[data-acct-out]").onclick = signOut;
   if (!wide) return;
   const boxes = () => [...menu.querySelectorAll(".acct-cents input")];
-  menu.querySelector("[data-acct-all]").onclick = () => boxes().forEach(b => { b.checked = true; });
+  const sum = () => {
+    const on = boxes().filter(b => b.checked), el = menu.querySelector("#acctCentsSum");
+    el.textContent = !on.length ? "None" : on.length === boxes().length ? "All " + on.length : on.length <= 2 ? on.map(b => b.dataset.name).join(", ") : on.length + " centers";
+  };
+  sum();
+  menu.querySelector(".acct-cents").addEventListener("change", sum);
+  menu.querySelector("[data-acct-all]").onclick = () => { boxes().forEach(b => { b.checked = true; }); sum(); };
   menu.querySelector("[data-acct-save]").onclick = async e => {
     const list = boxes().filter(b => b.checked).map(b => b.value);
     const note = menu.querySelector("#acctNote");

@@ -46,7 +46,7 @@ button.bw-star:hover{color:var(--t-gold,#e09a06);transform:scale(1.15)}
 .bw-chips:empty{display:none}
 .bw-chips .pill{font-size:11px;padding:1px 7px;margin-top:0}
 @media (max-width:1100px){.bw-board{grid-template-columns:repeat(6,minmax(210px,1fr))}}
-@media (max-width:700px){.bw-board{grid-template-columns:repeat(6,78vw);margin-right:-16px;padding-right:16px}
+@media (max-width:700px){.bw-board{grid-template-columns:repeat(6,78vw);margin-right:-14px;padding-right:14px}
   .bw-status .sp{display:none}
   .bw-tabs button[role=tab]{font-size:15.5px;padding:8px 9px}.bw-q{max-width:none}}
 

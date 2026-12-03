@@ -9,10 +9,11 @@ the built hub the same way Bill Watch gets there:
     index.html   the styles go in as one <style> block, and the page gets a new build stamp so
                  browsers fetch the new code
 It also writes the short addresses, one small page per app (events.html, programs.html, meetings.html,
-canvass.html, bills.html), which send the browser to the hub with that app open.
+canvass.html, bills.html; programs.html opens the center calendar now that programs sit on a calendar), which send the browser to the hub with that app open.
 Run it again after changing either source file: it replaces what it put in last time, so it never
 needs the private hub file. tools/split_hub.py runs it at the end of a full rebuild, after
-tools/fold_bills.py.
+tools/fold_bills.py and before tools/fold_tune.py (the tune-up, which must come last; run by hand,
+this tool runs it for you).
 """
 import os
 import re
@@ -80,7 +81,7 @@ wr(page, "index.html")
 # ---------------------------------------------------------------- the short addresses
 # Each app has its own address (bills.html, canvass.html ...). The page only sends the browser to the
 # hub with that app's name on the end, and the hub opens it after sign-in (PH_START in tools/phone-ui.js).
-SHORT = [("events", "events", "Events"), ("programs", "programs", "Programming"), ("meetings", "meetings", "Meetings"),
+SHORT = [("events", "events", "Events"), ("programs", "center", "Calendar"), ("meetings", "meetings", "Meetings"),
          ("canvass", "team", "Canvassing"), ("bills", "bills", "Bill Watch")]
 for name, tab, title in SHORT:
     wr(f"""<!doctype html>
@@ -98,3 +99,12 @@ for name, tab, title in SHORT:
 """, name + ".html")
 
 print(f"Phone look folded in: js/app.js ({len(ui):,} characters of code), index.html ({len(css):,} of styles), build {stamp}")
+
+# The tune-up (tools/fold_tune.py) has to be the last fold, and its bigger-text rules are worked out from
+# the styles above it. So when this tool is run by hand, it runs the next fold too. tools/split_hub.py
+# sets LEAD_FOLD_CHAIN and runs every fold itself, in order.
+if not os.environ.get("LEAD_FOLD_CHAIN"):
+    nxt = os.path.join(repo, "tools", "fold_tune.py")
+    if os.path.exists(nxt):
+        import subprocess
+        subprocess.run([sys.executable, "-I", nxt, repo], check=True)

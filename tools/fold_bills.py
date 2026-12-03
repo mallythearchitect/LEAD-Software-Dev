@@ -78,3 +78,12 @@ if n != 1:
 wr(page, "index.html")
 
 print(f"Bill Watch folded in: js/app.js ({len(ui):,} characters of code), index.html ({len(css):,} of styles), build {stamp}")
+
+# The tune-up (tools/fold_tune.py) has to be the last fold, and its bigger-text rules are worked out from
+# the styles above it. So when this tool is run by hand, it runs the next fold too. tools/split_hub.py
+# sets LEAD_FOLD_CHAIN and runs every fold itself, in order.
+if not os.environ.get("LEAD_FOLD_CHAIN"):
+    nxt = os.path.join(repo, "tools", "fold_phone.py")
+    if os.path.exists(nxt):
+        import subprocess
+        subprocess.run([sys.executable, "-I", nxt, repo], check=True)
