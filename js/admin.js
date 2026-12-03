@@ -2,7 +2,7 @@
    Let people in (with a suggestion from the name list), set each person's level and center, keep
    the name list, and load or remove data sets. Only the hub's owner can use it; firestore.rules
    refuses everyone else, so this page is a convenience, not the lock. */
-import { CENTERS, ROLES, ROLE_ORDER, roleLabel, centerName, PAGES, TRIAL_DAYS, rosterMatches, nameScore, bundleOps, unbundleOps, refId, SCOPED, ORGWIDE, PERSONAL, FEEDBACK_FORMS } from "./lead-core.js";
+import { CENTERS, ROLES, ROLE_ORDER, roleLabel, centerName, PAGES, TRIAL_DAYS, rosterMatches, nameScore, bundleOps, unbundleOps, refId, SCOPED, ORGWIDE, STAFF_ONLY, PERSONAL, FEEDBACK_FORMS } from "./lead-core.js";
 import { demoBundle, DEMO_OTHERS_LABEL } from "./demo-data.js";
 import { lockAgain } from "./lock.js";
 
@@ -564,7 +564,7 @@ const ACTIONS = {
     await FBX.delRaw("system", "ai"); toast("Disconnected"); await refresh();
   },
   async backup() {
-    const cols = [...new Set([...SCOPED, ...ORGWIDE, PERSONAL, "hours", "log", "private", "access", "roster", "requests", "system", "ref"])];
+    const cols = [...new Set([...SCOPED, ...ORGWIDE, ...STAFF_ONLY, PERSONAL, "hours", "log", "private", "access", "roster", "requests", "system", "ref"])];
     const out = { kind: "lead-hub-backup", made: new Date().toISOString(), by: me.email, collections: {} };
     for (const c of cols) {
       const docs = await FBX.listCol(c);

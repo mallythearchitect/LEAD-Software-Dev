@@ -304,6 +304,10 @@ out = os.path.join(private_dir, "my-data-east-hartford.json")
 with open(out, "w", encoding="utf-8") as f:
     json.dump(bundle, f, ensure_ascii=False)
 
+# Bill Watch keeps its own source files (tools/bills-ui.js, tools/bills.css). Fold them into what was just written.
+import subprocess
+subprocess.run([sys.executable, "-I", os.path.join(repo, "tools", "fold_bills.py"), repo], check=True)
+
 print("patches:")
 for p in patch_log:
     print("  ", p)

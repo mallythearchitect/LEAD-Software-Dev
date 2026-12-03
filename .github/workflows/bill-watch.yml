@@ -1,0 +1,48 @@
+name: Bill Watch refresh
+
+# Keeps Bill Watch's state side fresh. It reads the Connecticut General Assembly's public data
+# files and committee calendars (tools/bills/fetch_bills.py) and rewrites data/bill-feed.json
+# when something changed. The site reads that file. Nothing of LEAD's own is in it.
+#
+# Times below are UTC (GitHub's clock). In Hartford that is: weekdays every hour from about
+# 6 AM to 7 PM, once late on weekday nights, and twice a day on weekends.
+
+on:
+  schedule:
+    - cron: "23 11-23 * * 1-5"
+    - cron: "23 3 * * 2-6"
+    - cron: "23 14,22 * * 0,6"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/bills/fetch_bills.py"
+      - ".github/workflows/bill-watch.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bill-watch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Pull the state's files and rebuild the feed
+        run: python3 -I tools/bills/fetch_bills.py data/bill-feed.json
+      - name: Save the feed if it changed
+        run: |
+          if [ -z "$(git status --porcelain -- data/bill-feed.json)" ]; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          git config user.name "LEAD Bill Watch"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/bill-feed.json
+          git commit -q -m "Bill Watch: state data refresh ($(date -u +'%b %-d, %H:%M') UTC)"
+          git pull -q --rebase origin "${GITHUB_REF_NAME}"
+          git push -q origin "HEAD:${GITHUB_REF_NAME}"

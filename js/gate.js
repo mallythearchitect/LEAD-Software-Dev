@@ -319,6 +319,8 @@ function teamApi(u, acc, isOwner) {
     getCodes: c => FBX.getCodes(c),
     listRoster: () => FBX.listRoster(),
     getAI: () => (FBX.getAI ? FBX.getAI() : Promise.resolve(null)),
+    // Bill Watch → Who we know → "Bring in the gala guest list" (coordinators and up). Photos and tables stay in the game.
+    getGalaRoster: lead && FBX.getGalaRoster ? async () => { const d = await FBX.getGalaRoster(); return d && d.json ? JSON.parse(d.json) : null; } : null,
     feedbackForms: FEEDBACK_FORMS,
     getFeedbackHook: () => (FBX.getFeedbackHook ? FBX.getFeedbackHook().catch(() => null) : Promise.resolve(null)),
     logActivity: d => (FBX.logActivity ? FBX.logActivity({ ...d, name, center }) : Promise.resolve()),
