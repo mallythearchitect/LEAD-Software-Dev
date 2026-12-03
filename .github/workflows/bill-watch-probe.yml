@@ -3,7 +3,7 @@ on:
   push:
     branches: [bill-watch-probe]
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -11,3 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -I tools/bills/probe.py
+      - run: |
+          git config user.name "bill-watch-probe"
+          git config user.email "noreply@github.com"
+          git add -f _probe
+          git commit -q -m "probe: raw public data files for building the fetcher (temporary branch)"
+          git push
