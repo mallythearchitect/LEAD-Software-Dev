@@ -50,6 +50,9 @@ The **owner** (the first person to claim the hub) sees and changes everything an
 | `tools/team-ui.js`, `tools/team.css` | The team home (Campaign, My role, Tools & resources, How LEAD runs), the project board, Calendar with the center switcher and keyholder codes, Settings and Who's who for everyone, the Ask LEAD assistant, and the tutorial (a guided tour that lights up each part and says what feeds it; Tutorial and Give feedback sit in the top bar). Added to `js/app.js` and `index.html` by the build. |
 | `tools/bills-ui.js`, `tools/bills.css` | Bill Watch, the hub's page for education bills, hearings, city items and who we know. Added to `js/app.js` and `index.html` by `tools/fold_bills.py`. |
 | `tools/fold_bills.py` | Puts Bill Watch into the built hub. Run it after changing either file above. It doesn't need the private hub file. |
+| `tools/phone-ui.js`, `tools/phone.css` | The phone look (bottom buttons, short Home, each app's own pages) and the Apps list that switches between LEAD's apps. Added to `js/app.js` and `index.html` by `tools/fold_phone.py`. |
+| `tools/fold_phone.py` | Puts the phone look into the built hub and writes the short addresses (`events.html`, `programs.html`, `meetings.html`, `canvass.html`, `bills.html`). Run it after changing either file above. It doesn't need the private hub file. |
+| `js/switch.js` | The same Apps list as a small button on the pages outside the hub (the gala game, the owner page). |
 | `tools/bills/fetch_bills.py`, `.github/workflows/bill-watch.yml` | The scheduled job that pulls the General Assembly's public data files and rewrites `data/bill-feed.json`. |
 | `tools/bills/alerts.gs` | Bill Watch alerts: a Google Apps Script that emails people when a hearing is set and before sign-up closes. It runs in the owner's Google account, not on this site. |
 | `data/bill-feed.json` | Bill Watch's state feed: education bills, hearings and legislators. Public record only. Written by the job, don't edit by hand. |
@@ -93,6 +96,19 @@ The hub's page for the legislative session (Home → Advocacy → Bill Watch). S
 For each hearing (Education Committee hearings, plus any hearing with a charter or school choice bill) it sends, once each: **Hearing set** (the hour it shows up), **More bills added**, **In 2 days**, **Last call** (the morning before, when sign-up to speak usually closes), and **The day after** (only to the person who installed it, to log what LEAD did). It also sends one note when a charter or school choice bill moves forward.
 
 Set-up is in the comment at the top of the file: paste it into a new project at script.google.com, run `sendTest` (one sample, only to you), then run `turnOn`. It emails only the person who installed it until addresses are put in `SEND_TO`. Those addresses live in that person's copy of the script, never in this repo. `turnOff` stops it. Sending is free; Google caps scripts at 100 recipients a day on a personal account.
+
+## The phone look and the Apps list
+
+Each function of the hub is one app: Today, Events, Programming, Meetings, Canvassing, Bill Watch, My role, and Tools & resources. An app is a group of the hub's pages (the same groups Home has always had). Nothing about the data changes: every app reads and saves to the one team database, and `firestore.rules` still decides who sees what.
+
+- **How it tells a phone from a laptop.** By the width of the screen and nothing else: 700 px or narrower gets the phone look (`PH_MQ` in `tools/phone-ui.js`). It checks again when the width changes, such as when a phone is turned sideways. Nothing is tracked or saved for this.
+- **On a phone.** Four buttons along the bottom: **Home**, **Apps**, **Find**, **Me**. Home is short: today's numbers, your apps as tiles, this week. Inside an app, that app's pages run along the top. The tutorial, feedback, the dark look, check-in, the account menu and sign-out are under **Me**. Tapping LEAD at the top of Home also opens the Apps list.
+- **On a tablet or laptop.** The hub looks as it did, plus a three-line button at the top left that opens the same Apps list.
+- **The Apps list.** LEAD home, each app this person can open with its pages, then the apps on their own pages (Work the Room, the Owner page) for the people who can open them. `js/switch.js` puts the same list on the gala game and the owner page, so there is always a way back.
+- **Each app has its own address.** `events.html`, `programs.html`, `meetings.html`, `canvass.html` and `bills.html` open the hub straight into that app after sign-in. So does any hub address that ends in a page's name, such as `./#bills`. `js/gate.js` notes the name before sign-in tidies the address, and the hub opens it only if that person may see it.
+- **Changing it.** Edit `tools/phone-ui.js` or `tools/phone.css`, then run `python3 -I tools/fold_phone.py .` and commit the changed `js/app.js`, `index.html` and short-address pages with them. A full rebuild (`tools/split_hub.py`) runs it for you, after `tools/fold_bills.py`.
+- **Trying it offline.** `http://localhost:8766/?offline&as=asst` in a narrow browser window, or with the browser's phone preview.
+- **Not built.** It is still a website: people can add it to their phone's home screen, but it is not in an app store and it does not send phone notifications.
 
 ## Testing on your own computer (no Firebase needed)
 

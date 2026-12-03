@@ -307,6 +307,7 @@ with open(out, "w", encoding="utf-8") as f:
 # Bill Watch keeps its own source files (tools/bills-ui.js, tools/bills.css). Fold them into what was just written.
 import subprocess
 subprocess.run([sys.executable, "-I", os.path.join(repo, "tools", "fold_bills.py"), repo], check=True)
+subprocess.run([sys.executable, "-I", os.path.join(repo, "tools", "fold_phone.py"), repo], check=True)
 
 print("patches:")
 for p in patch_log:
