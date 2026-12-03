@@ -14,7 +14,7 @@ on:
     - cron: "23 14,22 * * 0,6"
   workflow_dispatch:
   push:
-    branches: [main, bill-watch]
+    branches: [main]
     paths:
       - "tools/bills/fetch_bills.py"
       - ".github/workflows/bill-watch.yml"

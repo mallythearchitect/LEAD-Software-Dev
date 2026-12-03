@@ -4595,8 +4595,11 @@ const BW_TABS=[["board","Bills"],["clock","Hearings"],["city","City"],["people",
 const BW_SCOPES=[["ours","Our list"],["core","Charter & choice"],["ed","Education Committee"],["all","All education"]];
 const BW_FEED="data/bill-feed.json";
 const BW_RAW="https://raw.githubusercontent.com/mallythearchitect/LEAD-Software-Dev/main/data/bill-feed.json";
+// When the refresh job last ran clean (public information about a public repository). The feed file itself is only
+// rewritten when something changed, so this is what makes "checked 12 min ago" true on a quiet day.
+const BW_RUNS="https://api.github.com/repos/mallythearchitect/LEAD-Software-Dev/actions/workflows/bill-watch.yml/runs?status=success&per_page=1";
 const BW_KEY="lead_hub_bills";
-const BW={feed:null,err:"",at:0,loading:false,docs:[],ready:false,dbErr:false,q:"",pq:"",past:false,
+const BW={feed:null,err:"",at:0,ran:"",loading:false,docs:[],ready:false,dbErr:false,q:"",pq:"",past:false,
   ui:(()=>{const d={tab:"board",scope:"",pf:"ED"};try{return Object.assign(d,JSON.parse(localStorage.getItem(BW_KEY)||"{}"));}catch(e){return d;}})()};
 
 /* ---------- small helpers ---------- */
@@ -4686,8 +4689,15 @@ async function bwLoadFeed(){
   bwCount();
   if((changed||!best)&&(S.tab==="bills"||S.tab==="home")&&!$("#overlay").innerHTML.trim()&&!(document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))render();
 }
-function bwFresh(){if(!document.hidden&&Date.now()-BW.at>9*60000)bwLoadFeed();}
-setTimeout(bwLoadFeed,0);setInterval(bwFresh,60000);document.addEventListener("visibilitychange",bwFresh);
+async function bwCheckRun(force){
+  if(!force&&(location.protocol!=="https:"||/localhost$/.test(location.hostname)))return;
+  try{const r=await fetch(BW_RUNS,{headers:{Accept:"application/vnd.github+json"}});if(!r.ok)return;
+    const run=((await r.json()).workflow_runs||[])[0];
+    if(run&&run.updated_at&&run.updated_at!==BW.ran){BW.ran=run.updated_at;const el=document.querySelector('[data-bw="source"]');if(el&&BW.feed)el.textContent="State data checked "+bwAgo(bwChecked());}}catch(e){}
+}
+const bwChecked=()=>{const f=BW.feed||{};return String(BW.ran||"")>String(f.checked||"")?BW.ran:f.checked;};
+function bwFresh(){if(!document.hidden&&Date.now()-BW.at>9*60000){bwLoadFeed();bwCheckRun();}}
+setTimeout(()=>{bwLoadFeed();bwCheckRun();},0);setInterval(bwFresh,60000);document.addEventListener("visibilitychange",bwFresh);
 function bwCount(){const el=document.getElementById("cBills");if(el)el.textContent=bwTodo().length||bwWatched().length||"";}
 
 /* ---------- what needs someone ---------- */
@@ -4727,8 +4737,8 @@ function bwStatus(){
   if(s.over)line=`The ${s.year} session ended ${fmtDate(s.ends)}. <b>${n.year} opens ${fmtDate(n.opens)}</b>${dOpen>0?` (${dOpen} days)`:""}. These are the ${s.year} bills until new ones are filed.`;
   else if(daysFromToday(s.opens)>0)line=`<b>The ${s.year} session opens ${fmtDate(s.opens)}</b> (${daysFromToday(s.opens)} days).`;
   else line=`<b>${s.year} session</b> · ends ${fmtDate(s.ends)}${dEnd>=0?` (${dEnd} days left)`:""}.`;
-  const stale=Date.now()-Date.parse(f.checked)>36*3600000;
-  return `<div class="bw-status"><span class="bw-dot ${stale?"off":"on"}"></span><span>${line}</span><button class="linkbtn small" data-bw="source" title="Where this comes from">State data checked ${esc(bwAgo(f.checked))}</button></div>${BW.dbErr?`<div class="note">The team's notes can't load yet. The owner has to publish the new database rules once (Firebase console). The state side below works now.</div>`:""}`;
+  const stale=Date.now()-Date.parse(bwChecked())>36*3600000;
+  return `<div class="bw-status"><span class="bw-dot ${stale?"off":"on"}"></span><span>${line}</span><button class="linkbtn small" data-bw="source" title="Where this comes from">State data checked ${esc(bwAgo(bwChecked()))}</button></div>${BW.dbErr?`<div class="note">The team's notes can't load yet. The owner has to publish the new database rules once (Firebase console). The state side below works now.</div>`:""}`;
 }
 function bwTiles(){
   const f=BW.feed,up=f?bwUpcoming().up.filter(e=>e.k==="hearing"||e.k==="city"):[],todo=bwTodo(),nx=up[0],no=bwNoOwner(),mine=bwWatched().length;
@@ -4988,13 +4998,13 @@ function bwHelpSheet(){
 function bwSourceSheet(){
   const f=BW.feed;if(!f)return;
   openSheet("Where this comes from",`<div class="bw-sheet"><div class="rows">
-    <div class="row"><div><div class="n">Last check</div><div class="d">${esc(bwStamp(f.checked))} (${esc(bwAgo(f.checked))})</div></div></div>
-    <div class="row"><div><div class="n">The state's bill files</div><div class="d">Updated ${esc(f.stateFiles?bwStamp(f.stateFiles):"—")}</div></div></div>
+    <div class="row"><div><div class="n">Last check</div><div class="d">${esc(bwStamp(bwChecked()))} (${esc(bwAgo(bwChecked()))})</div></div></div>
+    <div class="row"><div><div class="n">Last time something changed</div><div class="d">${esc(bwStamp(f.checked))}</div></div></div>
     <div class="row"><div><div class="n">Legislator list</div><div class="d">The state's file from ${esc(f.peopleAsOf?fmtDate(f.peopleAsOf,true):"—")}</div></div></div>
     <div class="row"><div><div class="n">In this feed</div><div class="d">${f.bills.length} education bills · ${(f.events||[]).length} committee events · ${(f.people||[]).length} legislators</div></div></div>
   </div><p class="muted small">${esc(f.source||"")}. Checked every hour on weekdays, twice a day on weekends. City items and LEAD's notes are typed in by the team and live in the team database.</p>
   <div class="bw-links"><a class="btn sm" href="https://www.cga.ct.gov/asp/menu/legdownload.asp" target="_blank" rel="noopener">The state's download page</a><button class="btn sm" id="bwReload">Check again now</button></div></div>`);
-  const r=$("#bwReload");if(r)r.onclick=async()=>{BW.at=0;await bwLoadFeed();closeOverlay();toast("State data checked "+bwAgo(BW.feed.checked)+".");render();};
+  const r=$("#bwReload");if(r)r.onclick=async()=>{BW.at=0;await Promise.all([bwLoadFeed(),bwCheckRun()]);closeOverlay();toast("State data checked "+bwAgo(bwChecked())+".");render();};
 }
 
 /* ---------- clicks ---------- */
