@@ -1,7 +1,11 @@
-/* LEAD — team edition: the front door.
-   A shared team password before Google sign-in, like the old locked page. It keeps casual visitors
-   out of the sign-in screen; what anyone can actually read is still decided by Google sign-in, the
-   owner letting them in, and firestore.rules on Google's servers.
+/* LEAD — team edition: the team password check.
+   The password screen in front of sign-in was removed in Dec 2026: getting in is now Google (or email
+   link) sign-in plus the owner letting the person in, enforced by firestore.rules on Google's servers.
+   The team password still guards two things inside the hub: the signers list (verify, below) and each
+   center's door, Wi-Fi and computer codes (scrambled with it, see tools/make_codes.py).
+   To bring the password screen back, undo the commit that removed it, or in js/gate.js add isUnlocked
+   and lockScreen back to the names taken from this file and put this line first in main():
+     if (!(await isUnlocked())) await lockScreen($("#gateBody"), "");
 
    Only a salted check value is stored here (PBKDF2-SHA256, 600,000 rounds, then SHA-256), never the
    password. To change the password, make new values with tools/make_lock.py and paste them below.

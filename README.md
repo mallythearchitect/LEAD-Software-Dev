@@ -3,7 +3,7 @@
 LEAD's hub for the whole team: Today, Tasks, People & orgs, Events, Canvass, Letters of support, Bill Watch, Playbook and the rest, shared across LEAD's 7 Connecticut centers.
 
 - **The website** is plain files on GitHub Pages (`lead.thebiggercanvas.com`, set by `CNAME`).
-- **The front door** is a team password (`js/lock.js` holds only a salted check value; `tools/make_lock.py` makes a new one), then **sign-in** with Google, or a one-time link sent by email (Firebase Authentication).
+- **Getting in** is **sign-in** with Google, or a one-time link sent by email (Firebase Authentication), then the owner letting that person in. There is no password in front of sign-in (removed Dec 2026). The team password still guards the signers list and each center's door, Wi-Fi and computer codes inside the hub (`js/lock.js` holds only a salted check value; `tools/make_lock.py` makes a new one).
 - **The team's data** lives in a Firestore database, not in this repo.
 - **The lock** is `firestore.rules`. The site is public code. What each person can see or change is enforced on Google's servers by those rules, whatever the page does.
 
@@ -35,7 +35,7 @@ The **owner** (the first person to claim the hub) sees and changes everything an
 |---|---|
 | `index.html` | The hub page and the sign-in screen. **Built by `tools/split_hub.py`, don't edit by hand.** |
 | `js/app.js`, `js/public-data.js` | The hub itself and public reference lists (culture guides, celebrations). Built by the tool. |
-| `js/lock.js` | The team-password screen. Only a salted check value lives here, never the password. |
+| `js/lock.js` | The team-password check for signers and center codes (and the old password screen, no longer shown). Only a salted check value lives here, never the password. |
 | `js/gate.js` | Sign-in, waiting and center-picking screens; loads the data the person's level allows, then starts the hub; gives the hub its team pieces (check-ins, the team list, messages, feedback, center codes, the assistant's key). |
 | `js/lead-core.js` | Levels, centers, name matching, and a copy of the permission rules used for testing. |
 | `js/lead-fb.js` | Talks to Firebase. |

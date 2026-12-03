@@ -3806,7 +3806,7 @@ function rGuide(){
   return `<div class="gd">
   <div class="gd-hero"><img src="img/lead-logo.png" alt="LEAD" class="gd-logo"><div><h1>How to use LEAD</h1><p>The team's hub for ${esc(FB&&FB.centerLabel||"your center")}: what's happening, what's due, who's doing what, and how LEAD runs. Tap any button to jump there.</p><div class="chips" style="margin-top:10px"><button class="btn sm pri" data-tm="tour">Take the tutorial</button><a class="btn sm" href="https://claude.ai/artifact/EpCCenW6LpkZXFbcUHkfpE" target="_blank" rel="noopener">Open the screenshot walkthrough ↗</a></div></div></div>
   ${sec("Getting in",li([
-    "Open <b>lead.thebiggercanvas.com</b>. Type the team password your coordinator gave you (tick <i>keep this device unlocked</i> on your own phone or laptop, not on a shared computer), then <b>Continue with Google</b>.",
+    "Open <b>lead.thebiggercanvas.com</b> and tap <b>Continue with Google</b> (or get a sign-in link by email).",
     "First time: you'll see <i>Waiting to be let in</i>. The owner lets you in from the owner page; the page opens by itself when that happens.",
     "Assistant coordinators pick their center once. Coordinators and executives pick which centers to look at under <b>Settings</b>.",
     "Signing out locks the device again. The ‹ LEAD button at the top left always goes back."]))}
@@ -3841,7 +3841,7 @@ function rGuide(){
     "<b>Give feedback</b> (Tools & resources, or <b>/feedback</b>): the <b>Training</b> form after a session, the <b>Software demo</b> form after trying the app. Two or three minutes; your name is filled in.",
     lead?"You can read every response under Tools & resources → <b>Feedback</b>, with averages per question.":"Coordinators, executives and the owner read the responses."])+`<div class="chips"><button class="btn sm pri" data-tm="feedback">Give feedback</button></div>`)}
   ${sec("Try these this week",li([
-    "Get in on your phone and tick <i>keep this device unlocked</i>.","Check in with <i>I'm in today</i>.","Open an event, then its readiness checklist, and fill in one step.","Move a card on the board.","Add a meeting with a time and watch Today change.","Log a class or a video under a program.","Send a teammate a message from Who's who.","Ask Ask LEAD a question.","Send <b>/feedback</b> → Software demo."]))}
+    "Get in on your phone.","Check in with <i>I'm in today</i>.","Open an event, then its readiness checklist, and fill in one step.","Move a card on the board.","Add a meeting with a time and watch Today change.","Log a class or a video under a program.","Send a teammate a message from Who's who.","Ask Ask LEAD a question.","Send <b>/feedback</b> → Software demo."]))}
   ${sec("What's demo and what's real",li([
     "Everything marked <b>Demo</b> is made up: names, phone numbers (555-01xx), emails (example.org). Real data is loaded where a center has it.",
     "Messages and activity stay inside LEAD; nothing texts or emails anyone. The green dot means <i>has LEAD open</i>, not a true presence system.",
