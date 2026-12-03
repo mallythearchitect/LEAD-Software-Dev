@@ -4,6 +4,9 @@ LEAD Ops Hub*.html
 LEAD-Ops-Hub*.html
 # Data bundles, backups and exports
 *.json
+# The one data file that belongs here: Bill Watch's state feed. It is public record (bills, hearings,
+# legislators' office details) rebuilt by .github/workflows/bill-watch.yml. Nothing of LEAD's is in it.
+!data/bill-feed.json
 # Name lists
 *.csv
 # The gala game's guest list (names, tables, photos) and the one-file game that has it inside
@@ -16,3 +19,5 @@ _private/
 .DS_Store
 # Local editor and assistant settings
 .claude/
+# Python leftovers
+__pycache__/

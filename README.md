@@ -1,6 +1,6 @@
 # LEAD-Software-Dev · LEAD (the team hub)
 
-LEAD's hub for the whole team: Today, Tasks, People & orgs, Events, Canvass, Letters of support, Playbook and the rest, shared across LEAD's 7 Connecticut centers.
+LEAD's hub for the whole team: Today, Tasks, People & orgs, Events, Canvass, Letters of support, Bill Watch, Playbook and the rest, shared across LEAD's 7 Connecticut centers.
 
 - **The website** is plain files on GitHub Pages (`lead.thebiggercanvas.com`, set by `CNAME`).
 - **The front door** is a team password (`js/lock.js` holds only a salted check value; `tools/make_lock.py` makes a new one), then **sign-in** with Google, or a one-time link sent by email (Firebase Authentication).
@@ -48,6 +48,11 @@ The **owner** (the first person to claim the hub) sees and changes everything an
 | `firestore.rules` | The lock. Paste into Firebase console → Firestore → Rules → Publish after every change. |
 | `js/dev/mock-fb.js` | A pretend database for testing on your own computer. Only works on `localhost`. |
 | `tools/team-ui.js`, `tools/team.css` | The team home (Campaign, My role, Tools & resources, How LEAD runs), the project board, Calendar with the center switcher and keyholder codes, Settings and Who's who for everyone, the Ask LEAD assistant, and the tutorial (a guided tour that lights up each part and says what feeds it; Tutorial and Give feedback sit in the top bar). Added to `js/app.js` and `index.html` by the build. |
+| `tools/bills-ui.js`, `tools/bills.css` | Bill Watch, the hub's page for education bills, hearings, city items and who we know. Added to `js/app.js` and `index.html` by `tools/fold_bills.py`. |
+| `tools/fold_bills.py` | Puts Bill Watch into the built hub. Run it after changing either file above. It doesn't need the private hub file. |
+| `tools/bills/fetch_bills.py`, `.github/workflows/bill-watch.yml` | The scheduled job that pulls the General Assembly's public data files and rewrites `data/bill-feed.json`. |
+| `tools/bills/alerts.gs` | Bill Watch alerts: a Google Apps Script that emails people when a hearing is set and before sign-up closes. It runs in the owner's Google account, not on this site. |
+| `data/bill-feed.json` | Bill Watch's state feed: education bills, hearings and legislators. Public record only. Written by the job, don't edit by hand. |
 | `tools/make_lock.py`, `tools/make_codes.py` | Make a new team-password check value, or scramble a center's door/Wi-Fi/computer codes with the team password (pasted on the owner page). |
 | `tools/split_hub.py`, `tools/gate.*` | The build tool and the sign-in screen's markup and styles. |
 | `img/` | LEAD's logo, wordmark and icons. |
@@ -64,6 +69,30 @@ A game for learning who is coming to the gala: faces, names, roles and tables. F
 - **Rules.** The three collections above have their own blocks in `firestore.rules`. Publish the rules before the team uses the game. Until then only the owner can use it.
 - **Rebuilding.** `python3 -I tools/gala/build_gala.py <this repo folder>` rewrites `gala.html`, `js/gala-game.js`, the icon and the manifest. Add a private guest list file and a private folder outside this repo to also get the one-file version of the game, which has the guest list inside and must stay out of this repo.
 - **Trying it offline.** `http://localhost:8766/gala.html?offline&as=owner`, then load a guest list file.
+
+## Bill Watch
+
+The hub's page for the legislative session (Home → Advocacy → Bill Watch). Staff levels only: the owner, executives, coordinators and assistant coordinators.
+
+- **The state side fills itself.** `.github/workflows/bill-watch.yml` runs `tools/bills/fetch_bills.py` every hour on weekdays (twice a day on weekends). It reads the Connecticut General Assembly's public data files (cga.ct.gov → Session Items → Legislative Info Download) and the Education, Higher Education and Children's committee calendars, keeps the education bills, and rewrites `data/bill-feed.json` when something changed. The page reads that file when it opens and every ten minutes after.
+- **What counts as an education bill.** Anything the state indexes under charter schools or school choice ("Charter & choice"), anything sent to the Education Committee, and Higher Education or Children's Committee bills that touch schools. The rules are in `classify()` in the fetcher.
+- **LEAD's side is the team's.** Which bills are on our list, who owns each, where LEAD stands, testimony, city items (boards of education, councils) and who at LEAD knows which official live in the team database, in the `bills` collection. Nothing of LEAD's is in the feed file or in this repo.
+- **Rules.** `bills` has its own line in `firestore.rules` (`staffOnly()`) and in `js/lead-core.js` (`STAFF_ONLY`). Publish the rules before the team uses the page. Until then the bills, hearings and legislators show for everyone on staff, and only the owner can save notes.
+- **Legislators.** They come from the state's own list. Home addresses and home phone numbers in that file are never copied; office phone, office email, town and committees are.
+- **City items are typed in.** Boards of education and councils have no shared feed.
+- **The gala guest list.** Who we know → Local officials → "Bring in the gala guest list" copies names, roles and towns from Work the Room (no photos, no tables). Coordinators and up.
+- **Changing it.** Edit `tools/bills-ui.js` or `tools/bills.css`, then run `python3 -I tools/fold_bills.py .` and commit the changed `js/app.js` and `index.html` with them. A full rebuild (`tools/split_hub.py`) runs the same step at the end.
+- **Running the job by hand.** GitHub → Actions → Bill Watch refresh → Run workflow. If the state's site is down the job fails and the last good file stays in place.
+- **The state's certificate.** cga.ct.gov leaves out its middle certificate, which browsers fetch on their own and scripts don't. The fetcher fetches it the same way browsers do and still checks the chain against the machine's trusted roots (`chain_context()`).
+- **Trying it offline.** `http://localhost:8766/?offline&as=coord`, then Home → Advocacy → Bill Watch.
+
+### Bill Watch alerts (email)
+
+`tools/bills/alerts.gs` is a Google Apps Script. It reads the same public feed file once an hour and sends email from the Google account it is installed in. It never touches the team database, so it knows about every education hearing but not which bills LEAD starred.
+
+For each hearing (Education Committee hearings, plus any hearing with a charter or school choice bill) it sends, once each: **Hearing set** (the hour it shows up), **More bills added**, **In 2 days**, **Last call** (the morning before, when sign-up to speak usually closes), and **The day after** (only to the person who installed it, to log what LEAD did). It also sends one note when a charter or school choice bill moves forward.
+
+Set-up is in the comment at the top of the file: paste it into a new project at script.google.com, run `sendTest` (one sample, only to you), then run `turnOn`. It emails only the person who installed it until addresses are put in `SEND_TO`. Those addresses live in that person's copy of the script, never in this repo. `turnOff` stops it. Sending is free; Google caps scripts at 100 recipients a day on a personal account.
 
 ## Testing on your own computer (no Firebase needed)
 
@@ -95,7 +124,7 @@ Change `firestore.rules` and the matching functions in `js/lead-core.js` togethe
 
 ## Never commit
 
-- The unlocked hub file (`LEAD Ops Hub ….html`), any `.json` data or backup, the name list (`.csv`), `personal-patches.json`.
+- The unlocked hub file (`LEAD Ops Hub ….html`), any `.json` data or backup, the name list (`.csv`), `personal-patches.json`. The one `.json` that belongs here is `data/bill-feed.json`: public record, written by the Bill Watch job.
 - The gala guest list (`gala-roster….json`) and the one-file game with the guest list inside (`Work-the-Room….html`).
 - Passwords, the team password, center codes, API keys, phone numbers, or anyone's personal details, including in issues and commit messages.
 
