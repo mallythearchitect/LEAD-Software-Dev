@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Pull the state's files and rebuild the feed
         run: python3 -I tools/bills/fetch_bills.py data/bill-feed.json
       - name: Save the feed if it changed

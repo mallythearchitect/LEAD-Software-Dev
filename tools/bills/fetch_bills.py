@@ -586,7 +586,9 @@ def build(src, now=None):
 
 
 def same_content(a, b):
-    strip = lambda d: {k: v for k, v in d.items() if k != "checked"}
+    # The state rewrites its files every hour even when nothing in them changed, so the two time stamps
+    # don't count as a change. Otherwise this would save a new copy every hour, all year.
+    strip = lambda d: {k: v for k, v in d.items() if k not in ("checked", "stateFiles")}
     return strip(a) == strip(b)
 
 
