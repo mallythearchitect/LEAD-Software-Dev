@@ -1,17 +1,63 @@
 #!/usr/bin/env python3
 """Temporary: look at what the Connecticut General Assembly publishes, from a GitHub runner."""
-import ftplib, io, re, sys, urllib.request
+import ftplib, io, re, socket, ssl, subprocess, sys, urllib.request
 
 UA = {"User-Agent": "Mozilla/5.0 (LEAD Bill Watch; +https://ctlead.org)"}
+HOST = "www.cga.ct.gov"
+
+def to_pem(raw):
+    if b"-----BEGIN" in raw:
+        return raw.decode("ascii", "replace")
+    r = subprocess.run(["openssl", "x509", "-inform", "DER", "-outform", "PEM"], input=raw, capture_output=True)
+    if r.returncode == 0:
+        return r.stdout.decode()
+    r = subprocess.run(["openssl", "pkcs7", "-inform", "DER", "-print_certs"], input=raw, capture_output=True)
+    return r.stdout.decode()
+
+def describe(pem):
+    r = subprocess.run(["openssl", "x509", "-noout", "-subject", "-issuer", "-enddate", "-ext", "authorityInfoAccess"],
+                       input=pem, capture_output=True, text=True)
+    return r.stdout + r.stderr
+
+def chain_context(host):
+    """The site leaves out its middle certificate. Fetch it from the address the site's own certificate
+    names (what browsers do), and still require the chain to end at a root this machine trusts."""
+    leaf = ssl.get_server_certificate((host, 443))
+    extra, pem = [], leaf
+    for _ in range(4):
+        d = describe(pem)
+        print(d.strip())
+        m = re.search(r"CA Issuers - URI:(\S+)", d)
+        if not m:
+            break
+        print("  fetching issuer:", m.group(1))
+        raw = urllib.request.urlopen(urllib.request.Request(m.group(1), headers=UA), timeout=30).read()
+        pem = to_pem(raw)
+        if not pem.strip():
+            break
+        extra.append(pem)
+    ctx = ssl.create_default_context()
+    if hasattr(ssl, "VERIFY_X509_PARTIAL_CHAIN"):
+        ctx.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN
+    if extra:
+        ctx.load_verify_locations(cadata="\n".join(extra))
+    return ctx
+
+print("python", sys.version)
+try:
+    CTX = chain_context(HOST)
+except Exception as e:
+    print("chain_context FAILED:", repr(e)[:400])
+    CTX = ssl.create_default_context()
 
 def get(url, n=1500, binary=False):
     print("\n=====", url)
     try:
         req = urllib.request.Request(url, headers=UA)
-        with urllib.request.urlopen(req, timeout=40) as r:
+        with urllib.request.urlopen(req, timeout=60, context=CTX) as r:
             body = r.read()
             print("status", r.status, "| type", r.headers.get("Content-Type"), "| bytes", len(body),
-                  "| modified", r.headers.get("Last-Modified"))
+                  "| modified", r.headers.get("Last-Modified"), "| url", r.geturl())
             return body
     except Exception as e:
         print("FAILED:", repr(e)[:300])
@@ -58,9 +104,12 @@ show(b, 600)
 print("\n===== ftp://ftp.cga.ct.gov/pub/data/")
 names = []
 try:
-    f = ftplib.FTP("ftp.cga.ct.gov", timeout=40)
-    f.login()
+    print("  resolves to", socket.gethostbyname("ftp.cga.ct.gov"))
+    f = ftplib.FTP()
+    print("  connect:", f.connect("ftp.cga.ct.gov", 21, timeout=25))
+    print("  login:", f.login())
     f.cwd("/pub/data")
+    print("  cwd ok")
     lines = []
     f.retrlines("LIST", lines.append)
     for ln in lines:
