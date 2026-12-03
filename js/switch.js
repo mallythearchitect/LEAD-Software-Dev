@@ -19,8 +19,7 @@ const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 /* The hub's apps: the page each one opens on, its name, its note and its color. */
 const HUB_APPS = [
   ["events", "Events", "Where LEAD shows up, and getting ready for it", "#e09a06"],
-  ["programs", "Programming", "Classes, videos and the center calendar", "#2b8f3f"],
-  ["meetings", "Meetings", "What was decided and who does what", "#ea5a0b"],
+  ["meetings", "Meetings & programs", "Meetings, classes and who does what", "#ea5a0b"],
   ["team", "Canvassing", "Signatures, signers, shifts and supporters", "#2f6fe0"],
   ["bills", "Bill Watch", "Bills, hearings and who speaks for LEAD", "#13827b"],
 ];
@@ -52,7 +51,7 @@ a.sw-row:hover{background:#eef1f7}
    Returns the button, ready to be placed on the page. */
 export function switchButton(o) {
   if (!document.getElementById("sw-css")) { const st = document.createElement("style"); st.id = "sw-css"; st.textContent = CSS; document.head.appendChild(st); }
-  const list = [{ k: "hub", n: "LEAD hub", d: "Today's numbers and quick links to everything", href: o.hub, c: "#193069" }];
+  const list = [{ k: "hub", n: "LEAD", d: "Today, tasks, people, events and the rest of the hub", href: o.hub, c: "#193069" }];
   HUB_APPS.filter(a => o.staff || (o.canvass && a[0] === "team")).forEach(a => list.push({ k: a[0], n: a[1], d: a[2], href: o.hub + "#" + a[0], c: a[3] }));
   if (o.game || o.here === "gala") list.push({ k: "gala", n: "Work the Room", d: "The gala game", href: o.game, c: "#e09a06" });
   if (o.admin || o.here === "owner") list.push({ k: "owner", n: "Owner page", d: "Let people in", href: o.admin, c: "#4b5a7a" });
