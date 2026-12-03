@@ -51,6 +51,7 @@ export const CONTACTS = ["edits", "added", "people", "board", "letters"];
 export const WORK = ["tasks", "due", "ready", "proposals", "meetings"];
 export const OWNED = ["shifts", "signers"];           // a trial sees only the ones they logged
 export const LEADS_ONLY = ["meta", "cv"];             // goals and settings: coordinators, executives, the owner
+export const STAFF_ONLY = ["bills"];                  // Bill Watch: LEAD's own notes on bills, city items and officials. Executives, coordinators and assistant coordinators only.
 export const RESERVED = ["access", "system", "roster", "requests", "ref", "presence", "directory", "messages", "feedback", "codes", "activity", "gala", "galaScores", "galaSaves"];
 // The two feedback forms (Ask LEAD → /feedback). The hub renders them; the owner page labels the CSV with them.
 export const FEEDBACK_FORMS = {
@@ -97,6 +98,7 @@ export function ruleRead(col, d, ctx) {
   if (RESERVED.includes(col)) return false;
   if (ctx.owner) return true;
   if (!ctx.role) return false;
+  if (STAFF_ONLY.includes(col)) return ["exec", "coord", "asst"].includes(ctx.role);
   if (ORGWIDE.includes(col)) return true;
   if (col === PERSONAL || col === PERSONAL_HOURS) return d._owner === ctx.email;
   if (!SCOPED.includes(col)) return false;                       // hours, log, private: owner only
@@ -116,6 +118,7 @@ export function ruleWrite(col, d, ctx) {
   if (!ctx.role) return false;
   const staff = ["exec", "coord", "asst"].includes(ctx.role);
   if (LEADS_ONLY.includes(col)) return isLead(ctx);                 // org-wide goals and settings
+  if (STAFF_ONLY.includes(col)) return staff;
   if (ORGWIDE.includes(col)) return staff || col === "questions" || (col === "geo" && ["canv", "special"].includes(ctx.role));
   if (col === PERSONAL || col === PERSONAL_HOURS) return d._owner === ctx.email;
   if (!SCOPED.includes(col)) return false;
@@ -148,6 +151,7 @@ export function listenPlan(col, ctx) {
   if (RESERVED.includes(col)) return null;
   if (col === PERSONAL || col === PERSONAL_HOURS) return [[["_owner", "==", ctx.email]]];
   if (ctx.owner) return [[]];
+  if (STAFF_ONLY.includes(col)) return ["exec", "coord", "asst"].includes(ctx.role) ? [[]] : null;
   if (ORGWIDE.includes(col)) return [[]];
   if (!SCOPED.includes(col)) return null;
   if (isLead(ctx)) return [[]];

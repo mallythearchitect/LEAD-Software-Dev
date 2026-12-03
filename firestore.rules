@@ -47,6 +47,10 @@ service cloud.firestore {
     function contacts() { return ['edits', 'added', 'people', 'board', 'letters']; }
     function work() { return ['tasks', 'due', 'ready', 'proposals', 'meetings']; }
     function owned() { return ['shifts', 'signers']; }
+    // Bill Watch: LEAD's own notes on bills, city items and officials (who owns what, where LEAD stands,
+    // who knows whom). Executives, coordinators and assistant coordinators only. The bills themselves are
+    // public record and come from a file on the site, not from here.
+    function staffOnly() { return ['bills']; }
     function reserved() { return ['access', 'system', 'roster', 'requests', 'ref', 'presence', 'directory', 'messages', 'feedback', 'codes', 'activity', 'gala', 'galaScores', 'galaSaves']; }
 
     // r is the stored document (resource), which is null when it doesn't exist yet.
@@ -54,6 +58,7 @@ service cloud.firestore {
     function canRead(col, r) {
       return isOwner() || (live() && (
         col in orgwide()
+        || (col in staffOnly() && staff())
         || (col in ['ptasks', 'phours'] && r.data._owner == me())
         || (col in scoped() && (
              lead()
@@ -71,6 +76,7 @@ service cloud.firestore {
     function canWrite(col, d) {
       return isOwner() || (live() && (
         (col in ['meta', 'cv'] && lead())
+        || (col in staffOnly() && staff())
         || (col in orgwide() && !(col in ['meta', 'cv']) && (staff() || col == 'questions' || (col == 'geo' && role() in ['canv', 'special'])))
         || (col in ['ptasks', 'phours'] && d._owner == me())
         || (col in scoped() && (
