@@ -1,0 +1,11 @@
+{
+ "bill_info.csv": "Thu, 03 Dec 2026 15:00:07 GMT",
+ "bill_history.csv": "Thu, 03 Dec 2026 15:00:18 GMT",
+ "subject.csv": "Thu, 03 Dec 2026 15:00:15 GMT",
+ "comm_ref.csv": "Thu, 03 Dec 2026 15:00:08 GMT",
+ "committee.csv": "Thu, 03 Dec 2026 15:00:08 GMT",
+ "actions.csv": "Thu, 03 Dec 2026 15:00:11 GMT",
+ "bill_description.csv": "Thu, 03 Dec 2026 15:00:06 GMT",
+ "introducer.csv": "Thu, 03 Dec 2026 15:00:10 GMT",
+ "LegislatorDatabase.csv": "Tue, 17 Feb 2026 22:03:54 GMT"
+}
