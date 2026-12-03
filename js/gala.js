@@ -70,9 +70,22 @@ function startGame(u, acc, isOwner, ROLES) {
   };
   const s = document.createElement("script");
   s.src = stamped("js/gala-game.js");
-  s.onload = () => { $("#galaGate").hidden = true; };
+  s.onload = () => { $("#galaGate").hidden = true; mountApps(acc, isOwner); };
   s.onerror = () => gate("Couldn't load the game", "Check your connection and try again.", retry + toFront);
   document.body.appendChild(s);
+}
+
+/* The Apps button, beside the game's own buttons: the way to the hub's apps, and back here. */
+async function mountApps(acc, isOwner) {
+  try {
+    const { switchButton } = await import(stamped("./switch.js"));
+    const q = new URLSearchParams(OFFLINE ? location.search : ""); q.delete("next"); q.delete("hub");
+    const keepQ = q.toString().replace(/=(?=&|$)/g, "");
+    const btn = switchButton({ here: "gala", hub: front("hub"), game: "", admin: isOwner ? "admin.html" + (keepQ ? "?" + keepQ : "") : "",
+      staff: isOwner || ["exec", "coord", "asst"].includes(acc.role), canvass: acc.role === "canv" });
+    const box = document.querySelector(".top-btns");
+    if (box) box.insertBefore(btn, box.firstChild);
+  } catch (e) { console.warn("[gala] the Apps button didn't load", e); }
 }
 
 async function enter(u) {

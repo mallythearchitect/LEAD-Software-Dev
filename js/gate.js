@@ -20,6 +20,8 @@ const HOST = location.hostname;
 const LOCAL_HOST = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(HOST) || HOST.endsWith(".localhost");
 const OFFLINE = LOCAL_HOST && new URLSearchParams(location.search).has("offline");
 const keep = () => (OFFLINE ? location.search : "");            // keep the test settings when moving between pages
+// A link that ends in #bills, #team and so on asks for one app. Note it now, before sign-in tidies the address; the hub opens it once it is ready (tools/phone-ui.js).
+try { window.__LEAD_START = (location.hash || "").slice(1); } catch (e) { /* no address to read */ }
 let FBX = null, current, linking = false;
 try { const t = localStorage.getItem("lead_hub_theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) { /* no saved theme */ }
 // The old password-locked page kept its "stay unlocked" keys in this browser. The team version never

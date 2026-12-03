@@ -5,6 +5,7 @@
 import { CENTERS, ROLES, ROLE_ORDER, roleLabel, centerName, PAGES, TRIAL_DAYS, rosterMatches, nameScore, bundleOps, unbundleOps, refId, SCOPED, ORGWIDE, STAFF_ONLY, PERSONAL, FEEDBACK_FORMS } from "./lead-core.js";
 import { demoBundle, DEMO_OTHERS_LABEL } from "./demo-data.js";
 import { lockAgain } from "./lock.js";
+import { switchButton } from "./switch.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -619,8 +620,16 @@ async function route() {
   const owner = await FBX.getOwner();
   if (!owner) return claimCard();
   if (owner.email !== me.email) return notOwnerCard(owner);
+  mountApps();
   try { await refresh(); }
   catch (e) { console.error(e); main(`<div class="card"><h2>Couldn't load the owner page</h2><p class="muted">${esc(denied(e))}</p><button class="btn pri" onclick="location.reload()">Try again</button></div>`); }
+}
+/* The Apps button in the top bar: the way to the hub's apps and the gala game. Only the owner gets this far. */
+function mountApps() {
+  if ($(".sw-btn")) return;
+  const q = new URLSearchParams(keep()); q.set("hub", "");
+  const hub = "./?" + q.toString().replace(/=(?=&|$)/g, "");
+  $("#backLink").before(switchButton({ here: "owner", hub, game: "gala.html" + keep(), admin: "", staff: true }));
 }
 async function start() {
   $("#backLink").href = "./" + keep();
