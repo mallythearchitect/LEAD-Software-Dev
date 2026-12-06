@@ -37,10 +37,12 @@ const PH_DEST="lead_dest";               // this browser tab has already picked 
 /* For now only the owner, executives and coordinators can open the apps. Everyone else always lands on
    "Where to?" with every row except Work the Room behind a "Not available" banner, and no way past it
    (no close, no Escape, no bottom buttons, no tour, direct addresses go to the card too). To open the apps
-   to another level, add it here ("asst", "special", "canv", "trial"). This locks the screens only: what
+   to another level, add it here ("asst", "special", "canv", "trial"); to open them to one person, add their
+   email to PH_OPEN_PEOPLE. This locks the screens only: what
    each level may read is still set by the database rules. */
 const PH_OPEN=["exec","coord"];
-const phLocked=()=>!!FB&&!FB.owner&&!PH_OPEN.includes(FB.role);
+const PH_OPEN_PEOPLE=["staylor@ctlead.org","mcedillo@ctlead.org"];   // Saquan and Marcela: open to everything, whatever their level
+const phLocked=()=>!!FB&&!FB.owner&&!PH_OPEN.includes(FB.role)&&!PH_OPEN_PEOPLE.includes(String(tmMe()||"").trim().toLowerCase());
 const PH_IC={
   home:'<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/>',
   apps:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
