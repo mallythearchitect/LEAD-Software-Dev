@@ -136,3 +136,12 @@ html.ph .ph-dest b{font-size:17px}
 html.ph.ph-open{overflow:hidden}
 html.ph.ph-open .ask-btn{display:none}
 @media print{.ph-bar,.ph-panel,.ph-menu-btn,.ph-tabs{display:none!important}}
+
+/* Locked levels (see PH_OPEN in tools/phone-ui.js): every row but Work the Room sits behind a "Not available" banner. */
+html.ph-lock .ph-bar,html.ph-lock #phAppBar{display:none!important}
+html.ph-lock .ph-panel[data-kind="apps"]{z-index:60!important;background:var(--wt-bg)!important;display:flex!important}
+.ph-wt-lock{margin:0 0 4px;color:var(--muted);font-size:14px;line-height:1.4}
+.ph-dest.ph-shut{cursor:not-allowed;overflow:hidden}
+.ph-dest.ph-shut:hover{border-color:var(--line);background:var(--surface)}
+.ph-dest.ph-shut>.ph-art,.ph-dest.ph-shut>.ph-dest-t{opacity:.35;filter:grayscale(1)}
+.ph-na{position:absolute;left:-4px;right:-4px;top:50%;transform:translateY(-50%) rotate(-3deg);background:rgba(17,24,52,.92);color:#fff;text-align:center;font:800 14px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;padding:9px 0;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25)}
