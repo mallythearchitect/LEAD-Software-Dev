@@ -34,6 +34,13 @@ const PH_SHORT={approved:"Approved",board:"Board",people:"People",programs:"Prog
 const PH_HIDE={ready:"approved",programs:"center"};   // not pages of their own any more: readiness opens from an approved event, programs live on the calendar
 const phTab=()=>PH_HIDE[S.tab]||S.tab;                 // the page to light up for where the person is
 const PH_DEST="lead_dest";               // this browser tab has already picked where to go
+/* For now only the owner, executives and coordinators can open the apps. Everyone else always lands on
+   "Where to?" with every row except Work the Room behind a "Not available" banner, and no way past it
+   (no close, no Escape, no bottom buttons, no tour, direct addresses go to the card too). To open the apps
+   to another level, add it here ("asst", "special", "canv", "trial"). This locks the screens only: what
+   each level may read is still set by the database rules. */
+const PH_OPEN=["exec","coord"];
+const phLocked=()=>!!FB&&!FB.owner&&!PH_OPEN.includes(FB.role);
 const PH_IC={
   home:'<path d="M4 11.5 12 5l8 6.5"/><path d="M6.5 10v9h11v-9"/>',
   apps:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
@@ -119,17 +126,21 @@ const phWho=()=>[FB&&FB.owner?"Owner":"",FB?TM_ROLE_LABEL[FB.role]||"":"",FB&&FB
    one big row per place to go. It is the start screen, and the way to swap apps. */
 function phWhereHtml(){
   const me=ME(),start=PH.start,g0=S.tab==="home"?null:phAppOf(S.tab),here=start?"":!g0||g0.side==="hub"?"hub":g0.id;
-  const mark=cur=>cur?`<em class="ph-here">You are here</em>`:"";
-  const row=(tag,cur,attrs,art,name,desc)=>`<${tag} class="ph-dest${cur?" cur":""}" ${attrs}>${art}<span class="ph-dest-t"><b>${esc(name)}</b><small>${esc(desc)}</small></span>${mark(cur)}</${tag}>`;
-  const rows=[row("button",here==="hub",'type="button" data-ph="home"',phArt("hub"),"Central hub","Today, the calendar, and quick links to everything."),
-    ...phApps().filter(g=>!g.side).map(g=>row("button",here===g.id,`type="button" data-ph="go" data-id="${esc(g.pages[0].id)}"`,phArt(g.id,g),g.name,g.note)),
-    ...phOutside().map(x=>row("a",false,`href="${esc(x.href)}" data-out="${x.k}"`,phArt(x.k),x.n,x.d))];
-  const prof=phProfile(),email=tmMe(),name=me.name||email||"You",out=!!document.querySelector("[data-acct-out]");
+  const mark=cur=>cur?`<em class="ph-here">You are here</em>`:"",lock=phLocked();
+  const row=(tag,cur,attrs,art,name,desc,shut)=>shut
+    ?`<div class="ph-dest ph-shut" aria-disabled="true">${art}<span class="ph-dest-t"><b>${esc(name)}</b><small>${esc(desc)}</small></span><span class="ph-na">Not available</span></div>`
+    :`<${tag} class="ph-dest${cur?" cur":""}" ${attrs}>${art}<span class="ph-dest-t"><b>${esc(name)}</b><small>${esc(desc)}</small></span>${mark(cur)}</${tag}>`;
+  const outs=phOutside();
+  const rows=[row("button",here==="hub",'type="button" data-ph="home"',phArt("hub"),"Central hub","Today, the calendar, and quick links to everything.",lock),
+    ...phApps().filter(g=>!g.side).map(g=>row("button",here===g.id,`type="button" data-ph="go" data-id="${esc(g.pages[0].id)}"`,phArt(g.id,g),g.name,g.note,lock)),
+    ...outs.map(x=>row("a",false,`href="${esc(x.href)}" data-out="${x.k}"`,phArt(x.k),x.n,x.d,lock&&x.k!=="gala"))];
+  const prof=lock?null:phProfile(),email=tmMe(),name=me.name||email||"You",out=!!document.querySelector("[data-acct-out]");
   const whoIn=`<span class="acct-av">${esc(tmInitials(name))}</span><span class="ph-who-t"><b>${esc(name)}</b><small>${esc(phWho()||email)}</small></span>`;
   return `<div class="ph-wt${rows.length>5?" ph-wt-2":""}" role="dialog" aria-modal="true" aria-labelledby="phWtTitle" tabindex="-1">
-    ${start?"":`<button type="button" class="ph-x ph-wt-x" data-ph="close" aria-label="Close">${phSvg("x")}</button>`}
+    ${start||lock?"":`<button type="button" class="ph-x ph-wt-x" data-ph="close" aria-label="Close">${phSvg("x")}</button>`}
     <img class="ph-wt-logo" src="img/lead-logo.png" alt="LEAD">
     <h2 id="phWtTitle">Where to?</h2>
+    ${lock?`<p class="ph-wt-lock">${outs.some(x=>x.k==="gala")?"Right now you can open Work the Room. The rest of LEAD is not open to your level yet.":"Nothing is open to your level yet."}</p>`:""}
     ${prof?`<button type="button" class="ph-wt-who${here==="role"?" cur":""}" data-ph="go" data-id="${esc(prof.pages[0].id)}">${whoIn}<span class="ph-wt-prof">My profile${phSvg("go")}</span></button>`:`<div class="ph-wt-who">${whoIn}</div>`}
     <div class="ph-wt-list ph-launch">${rows.join("")}</div>
     <div class="ph-wt-foot">${email?`<span>Signed in as ${esc(email)}</span>`:""}${out?`<button type="button" data-ph="signout">Sign out</button>`:""}</div>
@@ -180,8 +191,9 @@ function phWhereRefresh(){
   const p=document.getElementById("phPanel");
   if(p&&PH.panel==="apps"&&p.dataset.rows!==String(phOutside().length))phOpen("apps",PH.start);
 }
-function phClose(){
+function phClose(force){
   if(!PH.panel)return;
+  if(!force&&PH.panel==="apps"&&phLocked())return;
   if(PH.start)phPicked();
   PH.panel="";PH.start=false;const p=document.getElementById("phPanel");if(p){p.hidden=true;p.innerHTML="";}
   document.documentElement.classList.remove("ph-open");phSync();
@@ -202,7 +214,7 @@ function phAct(a,el){
   if(a==="tour"){phClose();if(S.tab!=="home")go("home");ttStart(0);return;}
   if(a==="guide"){phClose();go("guide");return;}
   if(a==="contacts"){phClose();openSheet("LEAD contacts and links",`<div class="ph-contacts">${tmFoot()}</div>`);return;}
-  if(a==="signout"){const b=document.querySelector("[data-acct-out]");phClose();if(b)b.click();return;}
+  if(a==="signout"){const b=document.querySelector("[data-acct-out]");phClose(true);if(b)b.click();return;}
 }
 
 /* ---------- the buttons along the bottom of a phone ---------- */
@@ -293,7 +305,7 @@ function phHomeLinks(){
    first and "Where to?" right after it. The "getting around" steps point at the Apps button on a wide
    screen, and at the bottom buttons and the quick links on a phone. The Home step for Meetings now
    covers the folded-in programs too. */
-if(typeof ttStart==="function"){const phTour0=ttStart;ttStart=function(at){if(PH.panel)phClose();return phTour0(at);};}
+if(typeof ttStart==="function"){const phTour0=ttStart;ttStart=function(at){if(phLocked())return;if(PH.panel)phClose();return phTour0(at);};}
 if(typeof ttEnd==="function"){const phTourEnd0=ttEnd;ttEnd=function(f){const was=typeof TT!=="undefined"&&TT.on,r=phTourEnd0(f);
   if(was&&PH.afterTour){PH.afterTour=false;if(!phHasPicked()&&S.tab==="home")phOpen("apps",true);}return r;};}
 if(typeof ttSteps==="function"){const phSteps0=ttSteps;ttSteps=function(){
@@ -323,6 +335,11 @@ const PH_START=typeof window.__LEAD_START==="string"?window.__LEAD_START:(locati
   const run=()=>{
     if(done||(g&&!g.hidden))return;
     done=true;
+    if(phLocked()){   // locked levels: always "Where to?", whatever the address or this tab picked before
+      document.documentElement.classList.add("ph-lock");
+      if(S.tab!=="home")go("home");
+      phOpen("apps",true);setTimeout(phWhereRefresh,0);setTimeout(phWhereRefresh,400);return;
+    }
     const a=/^[a-z]+$/.test(PH_START)&&PH_START!=="home"?appById(PH_START):null;
     if(a&&appOK(a)&&!a.ext){phPicked();if(S.tab==="home")go(a.id);return;}
     if(new URLSearchParams(location.search).has("hub"))phPicked();
