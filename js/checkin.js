@@ -45,6 +45,7 @@ const S = {
   info: {}, list: null, cols: [],          // the guest list: [{id, n, t, x, key, toks}]
   arr: new Map(),                          // guest id → arrival record
   idx: new Map(), plusIdx: new Map(),      // guest id → guest; guest id → their +1s
+  walk: [], walkIdx: new Map(), walkPlus: new Map(),   // the same for people added at the door
   q: "", f: "all", v: "names", table: null,
   sel: null, pending: false, cache: false, failed: false, claiming: null,
 };
@@ -68,15 +69,26 @@ function slug(name, taken) {
 /* A guest. h is the id of the guest they came with, for a +1 (a +1 is a guest of their own, at the same
    table, so they are counted and checked in on their own and can't be counted twice). */
 const guest = (id, n, t, x, walkin, h) => ({ id, n: String(n || ""), t: tableNum(t), x: x || {}, walkin: !!walkin, h: h || "", key: norm(n), toks: norm(n).split(" ") });
-const byId = id => S.idx.get(id) || everyone().find(g => g.id === id) || null;
-const plusOf = g => S.plusIdx.get(g.id) || [];
+const byId = id => S.idx.get(id) || S.walkIdx.get(id) || null;
+const plusOf = g => [...(S.plusIdx.get(g.id) || []), ...(S.walkPlus.get(g.id) || [])];
+/* A +1 added at the door is stored as "Name (+1 with Guest)"; on screen it shows as just "Name". */
+const disp = g => (g.h ? g.n.replace(/\s*\(\+1 with .+\)$/, "") : g.n);
 const hostOf = g => (g.h ? byId(g.h) : null);
 
 /* Everyone on the list, plus the walk-ins added at the door. */
-function everyone() {
-  const out = (S.list || []).slice(), have = new Set(out.map(g => g.id));
-  for (const [id, a] of S.arr) if (a.walkin && !have.has(id)) out.push(guest(id, a.name, a.table, {}, true));
-  return out;
+const everyone = () => [...(S.list || []), ...S.walk];
+/* Rebuilt whenever the list or the check-ins change: the people added at the door, and which of them
+   are a +1 ("Name (+1 with Guest)" is linked to that guest, listed or added at the door). */
+function rebuildWalkins() {
+  const have = new Set((S.list || []).map(g => g.id));
+  S.walk = []; S.walkPlus = new Map();
+  for (const [id, a] of S.arr) if (a.walkin && !have.has(id)) S.walk.push(guest(id, a.name, a.table, {}, true));
+  const named = new Map([...(S.list || []), ...S.walk].map(g => [g.n.toLowerCase(), g]));
+  for (const g of S.walk) {
+    const m = /\(\+1 with (.+)\)$/.exec(g.n), h = m && named.get(m[1].toLowerCase());
+    if (h && h.id !== g.id && !h.h) { g.h = h.id; if (!S.walkPlus.has(h.id)) S.walkPlus.set(h.id, []); S.walkPlus.get(h.id).push(g); }
+  }
+  S.walkIdx = new Map(S.walk.map(g => [g.id, g]));
 }
 const isIn = id => !!(S.arr.get(id) || {}).in;
 
@@ -126,7 +138,7 @@ function render() {
   $("#recent").hidden = !!S.q || !recent.length || S.v !== "names";
   $("#recent").innerHTML = recent.length ? `<span class="lbl">Just arrived</span>` + recent.map(([id, a]) => {
     const g = all.find(x => x.id === id);
-    return `<button type="button" class="rc" data-id="${esc(id)}"><span class="ck">✓</span>${esc(g.n)}<small>${g.t ? "T" + esc(g.t) + " · " : ""}${esc(time(a.at))}${a.byName ? " · " + esc(firstName(a.byName)) : ""}</small></button>`;
+    return `<button type="button" class="rc" data-id="${esc(id)}"><span class="ck">✓</span>${esc(disp(g))}${g.h ? " (+1)" : ""}<small>${g.t ? "T" + esc(g.t) + " · " : ""}${esc(time(a.at))}${a.byName ? " · " + esc(firstName(a.byName)) : ""}</small></button>`;
   }).join("") : "";
 
   const empty = $("#empty"), list = $("#list");
@@ -141,19 +153,35 @@ function render() {
   if (S.v === "tables") return renderTables(all);
 
   const qn = norm(S.q), qt = qn ? qn.split(" ") : [];
-  let rows = all.map(g => ({ g, s: score(g, qn, qt) })).filter(r => r.s >= 0);
-  if (S.f !== "all") rows = rows.filter(r => isIn(r.g.id) === (S.f === "in"));
-  if (S.table != null) rows = rows.filter(r => r.g.t === S.table);
+  // A party is a guest with their +1s, shown together: the guest, then each +1 indented under them.
+  const sc = new Map(all.map(g => [g.id, score(g, qn, qt)]));
+  const okF = g => (S.f === "all" || isIn(g.id) === (S.f === "in")) && (S.table == null || g.t === S.table);
+  let rows = all.filter(g => !g.h || !byId(g.h)).map(g => {
+    const ps = g.h ? [] : plusOf(g), members = [g, ...ps];
+    const s = Math.min(...members.map(m => (sc.get(m.id) >= 0 ? sc.get(m.id) : 99)));
+    return { g, ps, s, show: s < 99 && members.some(okF) };
+  }).filter(r => r.show);
   rows.sort((a, b) => a.s - b.s || natural(lastKey(a.g), lastKey(b.g)));
   const CAP = 300, shown = rows.slice(0, CAP);
-  list.innerHTML = shown.map(({ g }) => {
-    const a = S.arr.get(g.id), inn = !!(a && a.in), h = hostOf(g), ps = h ? [] : plusOf(g);
-    const sub = h ? `+1 with ${h.n}` : [ps.length ? "+1: " + ps.map(x => x.n).join(", ") : "", Object.values(g.x).filter(Boolean)[0] || ""].filter(Boolean).join(" · ");
-    return `<button type="button" class="row${inn ? " in" : ""}" data-id="${esc(g.id)}">
+  // Enter opens the closest match: in the top party, whoever's name matched best (the +1 if you typed theirs).
+  const top = shown[0], best = top && qn ? [top.g, ...top.ps].reduce((a, m) => ((sc.get(m.id) >= 0 ? sc.get(m.id) : 99) < (sc.get(a.id) >= 0 ? sc.get(a.id) : 99) ? m : a)).id : top && top.g.id;
+  const statusPill = a => (a && a.in ? "Here · " + esc(time(a.at)) : "Not here yet");
+  list.innerHTML = shown.map(({ g, ps }) => {
+    const a = S.arr.get(g.id), inn = !!(a && a.in);
+    const sub = [ps.length ? "+1: " + ps.map(disp).join(", ") : "", Object.values(g.x).filter(Boolean)[0] || ""].filter(Boolean).join(" · ");
+    return `<button type="button" class="row${inn ? " in" : ""}${ps.length ? " host" : ""}" data-id="${esc(g.id)}"${g.id === best ? " data-best" : ""}>
       <span class="av">${inn ? CHECK : esc(initials(g.n))}</span>
-      <span class="who"><b>${mark(g.n, qt)}${h ? '<span class="walk plus1">+1</span>' : ""}${g.walkin ? '<span class="walk">Walk-in</span>' : ""}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
+      <span class="who"><b>${mark(g.n, qt)}${g.walkin ? '<span class="walk">Walk-in</span>' : ""}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
       <span class="tb${g.t ? "" : " none"}"><small>Table</small><b>${g.t ? esc(g.t) : "Not set"}</b></span>
-      <span class="st">${inn ? "Here · " + esc(time(a.at)) : "Not here yet"}</span></button>`;
+      <span class="st">${statusPill(a)}</span></button>`
+    + ps.map(p => {
+      const pa = S.arr.get(p.id), pin = !!(pa && pa.in);
+      return `<button type="button" class="row sub${pin ? " in" : ""}" data-id="${esc(p.id)}"${p.id === best ? " data-best" : ""}>
+        <span class="av">${pin ? CHECK : "+1"}</span>
+        <span class="who"><b>${mark(disp(p), qt)}</b><small>+1 with ${esc(firstName(g.n))}</small></span>
+        <span class="tb${p.t ? "" : " none"}"><small>Table</small><b>${p.t ? esc(p.t) : "Not set"}</b></span>
+        <span class="st">${statusPill(pa)}</span></button>`;
+    }).join("");
   }).join("") + (rows.length > CAP ? `<p class="more">Showing ${CAP} of ${rows.length}. Type more of the name to narrow it down.</p>` : "");
   empty.hidden = rows.length > 0;
   if (!rows.length) {
@@ -193,9 +221,9 @@ function drawGuest(g) {
   const a = S.arr.get(g.id), inn = !!(a && a.in);
   const xtra = Object.entries(g.x).filter(([, v]) => v);
   const host = hostOf(g), party = host ? [host, ...plusOf(host).filter(x => x.id !== g.id)] : plusOf(g);
-  const waiting = party.filter(x => !isIn(x.id)), first = firstName(g.n);
+  const waiting = party.filter(x => !isIn(x.id)), first = firstName(disp(g));
   const pill = x => { const r = S.arr.get(x.id); return r && r.in ? `<span class="st on">Here · ${esc(time(r.at))}</span>` : `<span class="st">Not here yet</span>`; };
-  const partyHtml = party.length ? `<div class="party"><p class="kick">${host ? "Came with" : "Their +1" + (party.length > 1 ? "s" : "")}</p>${party.map(x => `<button type="button" class="pm" data-id="${esc(x.id)}"><b>${esc(x.n)}</b>${x.h ? '<span class="walk plus1">+1</span>' : ""}${pill(x)}</button>`).join("")}</div>` : "";
+  const partyHtml = party.length ? `<div class="party"><p class="kick">${host ? "Came with" : "Their +1" + (party.length > 1 ? "s" : "")}</p>${party.map(x => `<button type="button" class="pm" data-id="${esc(x.id)}"><b>${esc(disp(x))}</b>${x.h ? '<span class="walk plus1">+1</span>' : ""}${pill(x)}</button>`).join("")}</div>` : "";
   const ids = list => list.map(x => x.id).join(",");
   const btnTxt = t => CHECK.replace("<svg", '<svg width="30" height="30" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round"') + " " + esc(t);
   // What the big button does: the guest and whoever in their party isn't here yet, or the rest of the party.
@@ -208,14 +236,14 @@ function drawGuest(g) {
     acts += `<p class="hint">Press Enter to check in${waiting.length ? " everyone" : ""} · Esc to go back</p>`;
   } else {
     acts = `<div class="was in"><span class="ck">✓</span><span>Already checked in at ${esc(time(a.at))}${a.byName ? " by " + esc(firstName(a.byName)) : ""}.</span></div>`
-      + (waiting.length ? `<button type="button" class="btn go" data-in="${esc(ids(waiting))}" style="margin-bottom:10px">${btnTxt(waiting.length === 1 ? `Check in ${waiting[0].n}` : `Check in the other ${waiting.length}`)}</button>` : "")
+      + (waiting.length ? `<button type="button" class="btn go" data-in="${esc(ids(waiting))}" style="margin-bottom:10px">${btnTxt(waiting.length === 1 ? `Check in ${disp(waiting[0])}` : `Check in the other ${waiting.length}`)}</button>` : "")
       + `<div class="acts"><button type="button" class="btn${waiting.length ? "" : " pri"}" data-close>Done</button><button type="button" class="btn" data-undo="${esc(g.id)}">Undo check-in</button></div>`;
   }
   if (!host && !g.walkin) acts += `<div class="acts" style="margin-top:10px"><button type="button" class="btn sm" data-addplus="${esc(g.id)}">+ Add a +1 at the door</button></div>`;
   sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="gName">
     <button type="button" class="close" data-close aria-label="Close">×</button>
     <p class="kick">${hostOf(g) ? "+1 guest" : g.walkin ? "Walk-in" : "Guest"}</p>
-    <h2 id="gName">${esc(g.n)}</h2>
+    <h2 id="gName">${esc(disp(g))}</h2>
     <div class="tbig${g.t ? "" : " none"}"><small>Table</small><b>${g.t ? esc(g.t) : "No table on the list"}</b></div>
     ${xtra.length ? `<dl class="xtra">${xtra.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
     ${partyHtml}
@@ -284,7 +312,7 @@ function addPlusForm(hostId) {
     e.preventDefault();
     const name = (f.n.value.trim() || "Guest") + " (+1 with " + h.n + ")";
     const id = "walkin-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const g = guest(id, name.slice(0, 120), h.t, {}, true);
+    const g = guest(id, name.slice(0, 120), h.t, {}, true, h.id);
     FBX.setArrival(id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: g.n, table: g.t.slice(0, 20) })
       .catch(err => { console.warn("[checkin]", err); toast("That +1 didn't save. Try again."); });
     closeSheet();
@@ -314,7 +342,7 @@ function yay(group) {
   el.innerHTML = `<div class="yay-card" role="alertdialog" aria-labelledby="yayT"><div class="bits">${bits}</div>
     <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="c1" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/><path class="c2" d="M30 52l13 13 27-29"/></svg>
     <h2 id="yayT">You're checked in!</h2>
-    <p class="nm">Welcome, ${esc(g.n)}${more.length ? `<br><small>+ ${esc(more.map(x => x.n).join(", "))}</small>` : ""}</p>
+    <p class="nm">Welcome, ${esc(disp(g))}${more.length ? `<br><small>+ ${esc(more.map(disp).join(", "))}</small>` : ""}</p>
     <div class="tbig${g.t ? "" : " none"}"><small>Your table</small><b>${g.t ? esc(g.t) : "Ask the host"}</b></div>
     <p class="tap">Tap anywhere or press any key to keep going</p></div>`;
   el.hidden = false;
@@ -355,7 +383,7 @@ function walkinForm(name) {
     const n = f.n.value.trim(); if (!n) return;
     const mk = (nm, t) => guest("walkin-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nm.slice(0, 120), t, {}, true);
     const g = mk(n, f.t.value.trim()), group = [g];
-    if (f.plus.checked || f.p.value.trim()) group.push(mk((f.p.value.trim() || "Guest") + " (+1 with " + n + ")", g.t));
+    if (f.plus.checked || f.p.value.trim()) { const p1 = mk((f.p.value.trim() || "Guest") + " (+1 with " + n + ")", g.t); p1.h = g.id; group.push(p1); }
     group.forEach(x => FBX.setArrival(x.id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: x.n, table: x.t.slice(0, 20) })
       .catch(err => { console.warn("[checkin]", err); toast("That guest didn't save. Try again."); }));
     closeSheet();
@@ -559,7 +587,7 @@ function wire() {
   q.addEventListener("keydown", e => {
     // Enter opens the top match (or the walk-in form). Its default is stopped so the same key press
     // can't also press the button or send the form that just opened.
-    if (e.key === "Enter") { e.preventDefault(); const first = $("#list .row"); if (first) openGuest(first.dataset.id); else if (S.q && $("#empty [data-walkin]")) walkinForm(S.q); }
+    if (e.key === "Enter") { e.preventDefault(); const first = $("#list [data-best]") || $("#list .row"); if (first) openGuest(first.dataset.id); else if (S.q && $("#empty [data-walkin]")) walkinForm(S.q); }
     if (e.key === "Escape" && q.value) { e.preventDefault(); backToSearch(); }
     if (e.key === "ArrowDown") { const first = $("#list .row, #list .tt"); if (first) { e.preventDefault(); first.focus(); } }
   });
@@ -615,11 +643,12 @@ async function mountApps(acc, isOwner) {
 }
 
 function setList(d) {
-  if (!d || !d.json) { S.list = null; S.cols = []; S.idx = new Map(); S.plusIdx = new Map(); return; }
+  if (!d || !d.json) { S.list = null; S.cols = []; S.idx = new Map(); S.plusIdx = new Map(); rebuildWalkins(); return; }
   try { S.list = JSON.parse(d.json).map(([id, n, t, x, h]) => guest(id, n, t, x, false, h)); S.cols = d.cols || []; }
   catch (e) { console.warn("[checkin] the guest list couldn't be read", e); S.list = null; }
   S.idx = new Map((S.list || []).map(g => [g.id, g])); S.plusIdx = new Map();
   (S.list || []).forEach(g => { if (g.h) { if (!S.plusIdx.has(g.h)) S.plusIdx.set(g.h, []); S.plusIdx.get(g.h).push(g); } });
+  rebuildWalkins();
   if (S.sel) { const g = everyone().find(x => x.id === S.sel); if (g && !$("#sheet").hidden) drawGuest(g); }
 }
 function fail(e) {
@@ -648,6 +677,7 @@ async function start(u, acc, isOwner, ROLES) {
   FBX.watchArrivals((rows, pending, cache) => {
     S.failed = false;
     S.arr = new Map(rows.map(r => [r.id, r]));
+    rebuildWalkins();
     S.pending = !!pending; S.cache = !!cache;
     render();
     // Someone on another laptop checked in the guest whose card is open here: show it.
