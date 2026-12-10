@@ -241,9 +241,19 @@ service cloud.firestore {
     // and a small note saying check-in is open (guestList/info). Copied in from the planning sheet; the
     // sheet itself is never touched. Everyone let in can read it; the owner, coordinators and executives
     // load and change it.
+    // Seat changes made at the gala (guestList/seats: who was moved, seated or released, and by whom). Anyone
+    // let in can seat a walk-in or a guest with no table, so they can write this one document; the page
+    // keeps moving seated guests and releasing seats to coordinators. Table seats and the list stay theirs.
+    function seatsOk() {
+      return teamDoc().keys().hasOnly(['moves', 'rev', 'by', 'byName', 'at'])
+        && teamDoc().moves is map && teamDoc().moves.size() <= 3000
+        && teamDoc().rev is int && teamDoc().by == me() && teamDoc().at == request.time
+        && teamDoc().byName is string && teamDoc().byName.size() <= 80;
+    }
     match /guestList/{id} {
       allow read: if isOwner() || live();
       allow write: if isOwner() || (live() && lead());
+      allow create, update: if id == 'seats' && signedIn() && live() && seatsOk();
     }
     // One record per guest who arrived (arrivals/{guest id}): here or not, when, and who checked them in.
     // Anyone let in can check a guest in, undo it, or add a walk-in; the record always names the person

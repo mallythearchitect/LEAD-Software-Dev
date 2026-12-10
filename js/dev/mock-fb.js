@@ -305,3 +305,35 @@ export async function claimArrival(id, d) {
   await setArrival(id, d); return { ok: true };
 }
 export async function clearArrivals(ids) { guestLead(); ids.forEach(id => col("arrivals").delete(id)); changed("arrivals"); }
+
+// Seating: the same functions as lead-fb.js. Seat changes follow the proposed rule in firestore.rules
+// (anyone let in can write guestList/seats); tables and the list stay with coordinators.
+const mjson = d => { try { return d && d.json ? JSON.parse(d.json) : null; } catch (e) { return null; } };
+function watchDoc(c, id, map, cb, onErr) {
+  const l = { col: c, run: () => { try { live(); } catch (e) { listeners.delete(l); if (onErr) onErr(e); return; } cb(map(clone(col(c).get(id)) || null)); } };
+  listeners.add(l); later(l.run); return () => listeners.delete(l);
+}
+export const watchSeats = (cb, onErr) => watchDoc("guestList", "seats", d => d, cb, onErr);
+export const watchTables = (cb, onErr) => watchDoc("guestList", "tables", mjson, cb, onErr);
+export async function seatTxn(fn, byName) {
+  const w = live(), sd = clone(col("guestList").get("seats")) || {};
+  const res = fn({ moves: sd.moves || {}, tables: (mjson(col("guestList").get("tables")) || {}).tables || {}, list: mjson(col("guestList").get("list")) || [] });
+  if (res && res.moves) {
+    if (Object.keys(res.moves).length > 3000) throw err("too many seat changes", "invalid-argument");
+    col("guestList").set("seats", { moves: clone(res.moves), rev: (Number(sd.rev) || 0) + 1, by: w.email, byName: String(byName || "").slice(0, 80), at: Date.now() }); changed("guestList");
+  }
+  return res;
+}
+export async function tablesTxn(fn) {
+  const w = guestLead(), res = fn(mjson(col("guestList").get("tables")) || { tables: {}, marks: [] });
+  if (res && res.tables) { col("guestList").set("tables", { json: JSON.stringify(res.tables), rev: String(Date.now()), by: w.email, at: Date.now() }); changed("guestList"); }
+  return res;
+}
+export async function importTxn(fn) {
+  const w = guestLead();
+  const res = fn({ list: clone(col("guestList").get("list")) || null, tables: mjson(col("guestList").get("tables")) || { tables: {}, marks: [] } });
+  if (res && res.list) col("guestList").set("list", { json: String(res.list.json), cols: clone(res.list.cols || []), count: Number(res.list.count) || 0, rev: String(res.list.rev || ""), by: w.email, at: Date.now() });
+  if (res && res.tables) col("guestList").set("tables", { json: JSON.stringify(res.tables), rev: String(Date.now()), by: w.email, at: Date.now() });
+  if (res && (res.list || res.tables)) changed("guestList");
+  return res;
+}
