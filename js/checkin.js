@@ -44,6 +44,7 @@ const S = {
   me: { email: "", name: "" }, lead: false,
   info: {}, list: null, cols: [],          // the guest list: [{id, n, t, x, key, toks}]
   arr: new Map(),                          // guest id → arrival record
+  idx: new Map(), plusIdx: new Map(),      // guest id → guest; guest id → their +1s
   q: "", f: "all", v: "names", table: null,
   sel: null, pending: false, cache: false, failed: false, claiming: null,
 };
@@ -64,7 +65,12 @@ function slug(name, taken) {
   taken.add(id);
   return id;
 }
-const guest = (id, n, t, x, walkin) => ({ id, n: String(n || ""), t: tableNum(t), x: x || {}, walkin: !!walkin, key: norm(n), toks: norm(n).split(" ") });
+/* A guest. h is the id of the guest they came with, for a +1 (a +1 is a guest of their own, at the same
+   table, so they are counted and checked in on their own and can't be counted twice). */
+const guest = (id, n, t, x, walkin, h) => ({ id, n: String(n || ""), t: tableNum(t), x: x || {}, walkin: !!walkin, h: h || "", key: norm(n), toks: norm(n).split(" ") });
+const byId = id => S.idx.get(id) || everyone().find(g => g.id === id) || null;
+const plusOf = g => S.plusIdx.get(g.id) || [];
+const hostOf = g => (g.h ? byId(g.h) : null);
 
 /* Everyone on the list, plus the walk-ins added at the door. */
 function everyone() {
@@ -83,6 +89,9 @@ function score(g, qn, qt) {
   if (qn.length >= 3 && g.key.replace(/ /g, "").includes(qn.replace(/ /g, ""))) return 2;
   const tq = qn.replace(/^table /, "");
   if (/^\d+[a-z]?$/.test(tq) && norm(g.t) === tq) return 2;
+  // A +1 also turns up when someone searches for the guest they came with.
+  const h = hostOf(g);
+  if (h && qt.every(w => h.toks.some(t => t.startsWith(w)))) return 2.5;
   return -1;
 }
 function mark(name, qt) {
@@ -102,7 +111,8 @@ function render() {
   const all = everyone(), here = all.filter(g => isIn(g.id)).length, total = all.length;
   $("#nHere").textContent = here;
   $("#nLeft").textContent = Math.max(0, total - here);
-  $("#nOf").textContent = total ? `of ${total} guests` : "no guest list yet";
+  const plus = all.filter(g => g.h).length;
+  $("#nOf").textContent = total ? `of ${total} guests${plus ? ` (${plus} are +1s)` : ""}` : "no guest list yet";
   $("#barFill").style.width = total ? (100 * here / total).toFixed(1) + "%" : "0";
   $("#sub").textContent = [S.info.title || "LEAD Gala", S.info.date ? new Date(S.info.date + "T12:00:00").toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ");
   liveLight();
@@ -137,10 +147,11 @@ function render() {
   rows.sort((a, b) => a.s - b.s || natural(lastKey(a.g), lastKey(b.g)));
   const CAP = 300, shown = rows.slice(0, CAP);
   list.innerHTML = shown.map(({ g }) => {
-    const a = S.arr.get(g.id), inn = !!(a && a.in), sub = Object.values(g.x).filter(Boolean)[0] || "";
+    const a = S.arr.get(g.id), inn = !!(a && a.in), h = hostOf(g), ps = h ? [] : plusOf(g);
+    const sub = h ? `+1 with ${h.n}` : [ps.length ? "+1: " + ps.map(x => x.n).join(", ") : "", Object.values(g.x).filter(Boolean)[0] || ""].filter(Boolean).join(" · ");
     return `<button type="button" class="row${inn ? " in" : ""}" data-id="${esc(g.id)}">
       <span class="av">${inn ? CHECK : esc(initials(g.n))}</span>
-      <span class="who"><b>${mark(g.n, qt)}${g.walkin ? '<span class="walk">Walk-in</span>' : ""}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
+      <span class="who"><b>${mark(g.n, qt)}${h ? '<span class="walk plus1">+1</span>' : ""}${g.walkin ? '<span class="walk">Walk-in</span>' : ""}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
       <span class="tb${g.t ? "" : " none"}"><small>Table</small><b>${g.t ? esc(g.t) : "Not set"}</b></span>
       <span class="st">${inn ? "Here · " + esc(time(a.at)) : "Not here yet"}</span></button>`;
   }).join("") + (rows.length > CAP ? `<p class="more">Showing ${CAP} of ${rows.length}. Type more of the name to narrow it down.</p>` : "");
@@ -181,19 +192,36 @@ function openGuest(id) {
 function drawGuest(g) {
   const a = S.arr.get(g.id), inn = !!(a && a.in);
   const xtra = Object.entries(g.x).filter(([, v]) => v);
+  const host = hostOf(g), party = host ? [host, ...plusOf(host).filter(x => x.id !== g.id)] : plusOf(g);
+  const waiting = party.filter(x => !isIn(x.id)), first = firstName(g.n);
+  const pill = x => { const r = S.arr.get(x.id); return r && r.in ? `<span class="st on">Here · ${esc(time(r.at))}</span>` : `<span class="st">Not here yet</span>`; };
+  const partyHtml = party.length ? `<div class="party"><p class="kick">${host ? "Came with" : "Their +1" + (party.length > 1 ? "s" : "")}</p>${party.map(x => `<button type="button" class="pm" data-id="${esc(x.id)}"><b>${esc(x.n)}</b>${x.h ? '<span class="walk plus1">+1</span>' : ""}${pill(x)}</button>`).join("")}</div>` : "";
+  const ids = list => list.map(x => x.id).join(",");
+  const btnTxt = t => CHECK.replace("<svg", '<svg width="30" height="30" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round"') + " " + esc(t);
+  // What the big button does: the guest and whoever in their party isn't here yet, or the rest of the party.
+  let acts;
+  if (!inn) {
+    acts = waiting.length
+      ? `<button type="button" class="btn go" data-in="${esc(ids([g, ...waiting]))}">${btnTxt(`Check in ${first} + ${waiting.length}`)}</button>
+         <div class="acts" style="margin-top:10px"><button type="button" class="btn" data-in="${esc(g.id)}">Only ${esc(first)} for now</button></div>`
+      : `<button type="button" class="btn go" data-in="${esc(g.id)}">${btnTxt("Check in")}</button>`;
+    acts += `<p class="hint">Press Enter to check in${waiting.length ? " everyone" : ""} · Esc to go back</p>`;
+  } else {
+    acts = `<div class="was in"><span class="ck">✓</span><span>Already checked in at ${esc(time(a.at))}${a.byName ? " by " + esc(firstName(a.byName)) : ""}.</span></div>`
+      + (waiting.length ? `<button type="button" class="btn go" data-in="${esc(ids(waiting))}" style="margin-bottom:10px">${btnTxt(waiting.length === 1 ? `Check in ${waiting[0].n}` : `Check in the other ${waiting.length}`)}</button>` : "")
+      + `<div class="acts"><button type="button" class="btn${waiting.length ? "" : " pri"}" data-close>Done</button><button type="button" class="btn" data-undo="${esc(g.id)}">Undo check-in</button></div>`;
+  }
+  if (!host && !g.walkin) acts += `<div class="acts" style="margin-top:10px"><button type="button" class="btn sm" data-addplus="${esc(g.id)}">+ Add a +1 at the door</button></div>`;
   sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="gName">
     <button type="button" class="close" data-close aria-label="Close">×</button>
-    <p class="kick">${g.walkin ? "Walk-in" : "Guest"}</p>
+    <p class="kick">${hostOf(g) ? "+1 guest" : g.walkin ? "Walk-in" : "Guest"}</p>
     <h2 id="gName">${esc(g.n)}</h2>
     <div class="tbig${g.t ? "" : " none"}"><small>Table</small><b>${g.t ? esc(g.t) : "No table on the list"}</b></div>
     ${xtra.length ? `<dl class="xtra">${xtra.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
-    ${inn
-      ? `<div class="was in"><span class="ck">✓</span><span>Already checked in at ${esc(time(a.at))}${a.byName ? " by " + esc(firstName(a.byName)) : ""}.</span></div>
-         <div class="acts"><button type="button" class="btn pri" data-close>Done</button><button type="button" class="btn" data-undo="${esc(g.id)}">Undo check-in</button></div>`
-      : `<button type="button" class="btn go" data-in="${esc(g.id)}">${CHECK.replace("<svg", '<svg width="30" height="30" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round"')} Check in</button>
-         <p class="hint">Press Enter to check in · Esc to go back</p>`}
+    ${partyHtml}
+    ${acts}
   </div>`);
-  const b = $("#sheet [data-in]") || $("#sheet [data-close].pri");
+  const b = $("#sheet .btn.go") || $("#sheet [data-close].pri");
   if (b) b.focus();
 }
 
@@ -202,34 +230,66 @@ function drawGuest(g) {
    Without Wi-Fi (or if the database takes more than 4 seconds), the check-in is saved on this laptop and
    sent when the connection is back, so the line keeps moving. */
 const online = () => navigator.onLine && !S.cache && !S.failed;
-async function checkIn(id) {
-  const g = everyone().find(x => x.id === id);
-  if (!g || S.claiming) return;
-  if (isIn(id)) { drawGuest(g); toast("Already checked in"); return; }
-  const rec = { in: true, byName: S.me.name.slice(0, 80) };
-  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) });
-  const btn = $("#sheet [data-in]");
+async function checkIn(idList) {
+  const group = String(idList).split(",").map(byId).filter(Boolean);
+  if (!group.length || S.claiming) return;
+  const todo = group.filter(g => !isIn(g.id));
+  if (!todo.length) { drawGuest(group[0]); toast("Already checked in"); return; }
+  const rec = g => Object.assign({ in: true, byName: S.me.name.slice(0, 80) }, g.walkin ? { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) } : {});
+  const btn = $("#sheet .btn.go");
   if (btn) { btn.disabled = true; btn.lastChild.textContent = " Checking…"; }
+  $("#sheet").querySelectorAll("[data-in]").forEach(b => { b.disabled = true; });
   let res = null;
   if (online()) {
-    S.claiming = id;
-    try { res = await Promise.race([FBX.claimArrival(id, rec), new Promise(done => setTimeout(() => done(null), 4000))]); }
+    S.claiming = group[0].id;
+    try { res = await Promise.race([Promise.all(todo.map(g => FBX.claimArrival(g.id, rec(g)))), new Promise(done => setTimeout(() => done(null), 4000))]); }
     catch (e) {
       console.warn("[checkin]", (e && e.code) || e);
-      if (e && e.code === "permission-denied") { S.claiming = null; toast("The database said no. Ask a coordinator."); drawGuest(g); return; }
+      if (e && e.code === "permission-denied") { S.claiming = null; toast("The database said no. Ask a coordinator."); drawGuest(group[0]); return; }
     }
     S.claiming = null;
   }
-  if (res && !res.ok) {
-    S.arr.set(id, res.rec);
-    render(); drawGuest(g);
-    toast(`${firstName(res.rec.byName) || "Someone"} just checked them in on another laptop.`);
-    return;
+  let done = todo;
+  if (res) {
+    const taken = todo.filter((g, i) => !res[i].ok);
+    taken.forEach(g => S.arr.set(g.id, res[todo.indexOf(g)].rec));
+    done = todo.filter((g, i) => res[i].ok);
+    if (taken.length) {
+      const by = firstName(res[todo.indexOf(taken[0])].rec.byName) || "Someone";
+      toast(`${by} just checked in ${taken.map(g => g.n).join(" and ")} on another laptop.`);
+    }
+    if (!done.length) { render(); drawGuest(group[0]); return; }
+  } else {
+    // No connection, or too slow: keep them on this laptop; the database gets them when the Wi-Fi is back.
+    todo.forEach(g => FBX.setArrival(g.id, rec(g)).catch(e => { console.warn("[checkin]", e); toast("That check-in didn't save. Try again."); }));
   }
-  // No connection, or too slow: keep it on this laptop; the database gets it when the Wi-Fi is back.
-  if (!res) FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("That check-in didn't save. Try again."); });
   closeSheet();
-  yay(g);
+  yay(done);
+}
+
+/* A +1 nobody listed: added at the door as a walk-in at the guest's table, and checked in. */
+function addPlusForm(hostId) {
+  const h = byId(hostId); if (!h) return;
+  sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+    <button type="button" class="close" data-close aria-label="Close">×</button>
+    <p class="kick">With ${esc(h.n)}</p><h2 id="pTitle">Add a +1</h2>
+    <form id="pForm">
+      <label class="field"><span>The +1's name (if they give it)</span><input name="n" maxlength="80" autocomplete="off" placeholder="Leave blank if not sure"></label>
+      <button class="btn go" type="submit">Add and check in</button>
+      <p class="hint">They sit at ${h.t ? "table " + esc(h.t) : "the same table"}. The Google Sheet doesn't change.</p>
+    </form></div>`);
+  const f = $("#pForm");
+  requestAnimationFrame(() => f.n.focus());
+  f.addEventListener("submit", e => {
+    e.preventDefault();
+    const name = (f.n.value.trim() || "Guest") + " (+1 with " + h.n + ")";
+    const id = "walkin-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const g = guest(id, name.slice(0, 120), h.t, {}, true);
+    FBX.setArrival(id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: g.n, table: g.t.slice(0, 20) })
+      .catch(err => { console.warn("[checkin]", err); toast("That +1 didn't save. Try again."); });
+    closeSheet();
+    yay([g]);
+  });
 }
 function undo(id) {
   const g = everyone().find(x => x.id === id);
@@ -243,7 +303,8 @@ function undo(id) {
 }
 
 /* The welcome: a check drawn in a green ring, their table, and a burst in LEAD's colors. */
-function yay(g) {
+function yay(group) {
+  const g = group[0], more = group.slice(1);
   const colors = ["#FAAB0B", "#35AD2F", "#F65F0B", "#2F60DB"];
   const bits = Array.from({ length: 22 }, (_, i) => {
     const ang = (i / 22) * Math.PI * 2, r = 120 + Math.random() * 90;
@@ -253,7 +314,7 @@ function yay(g) {
   el.innerHTML = `<div class="yay-card" role="alertdialog" aria-labelledby="yayT"><div class="bits">${bits}</div>
     <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="c1" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/><path class="c2" d="M30 52l13 13 27-29"/></svg>
     <h2 id="yayT">You're checked in!</h2>
-    <p class="nm">Welcome, ${esc(g.n)}</p>
+    <p class="nm">Welcome, ${esc(g.n)}${more.length ? `<br><small>+ ${esc(more.map(x => x.n).join(", "))}</small>` : ""}</p>
     <div class="tbig${g.t ? "" : " none"}"><small>Your table</small><b>${g.t ? esc(g.t) : "Ask the host"}</b></div>
     <p class="tap">Tap anywhere or press any key to keep going</p></div>`;
   el.hidden = false;
@@ -293,7 +354,7 @@ function walkinForm(name) {
     FBX.setArrival(id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: n.slice(0, 120), table: g.t.slice(0, 20) })
       .catch(err => { console.warn("[checkin]", err); toast("That walk-in didn't save. Try again."); });
     closeSheet();
-    yay(g);
+    yay([g]);
   });
 }
 
@@ -333,16 +394,26 @@ function readSheet(rows) {
   const name = full >= 0 ? "c" + full : fi >= 0 && la >= 0 ? `fl${fi}-${la}` : anyName >= 0 ? "c" + anyName : "c0";
   let table = find(/^\s*table\s*(#|no\.?|num(ber)?)?\s*$/i);
   if (table < 0) table = find(/table/i);
-  return { head, body, name, table, hadHead: hi >= 0 };
+  const plus = find(/\+\s*1|plus[\s-]*one|companion|guest\s*of|bringing/i);
+  return { head, body, name, table, plus, hadHead: hi >= 0 };
 }
 function nameOf(r, pick) {
   if (pick.startsWith("fl")) { const [a, b] = pick.slice(2).split("-").map(Number); return [r[a], r[b]].filter(Boolean).join(" "); }
   return r[Number(pick.slice(1))] || "";
 }
-function usedCols(pick, table) {
+function usedCols(pick, table, plus) {
   const u = new Set(pick.startsWith("fl") ? pick.slice(2).split("-").map(Number) : [Number(pick.slice(1))]);
   if (table >= 0) u.add(table);
+  if (plus >= 0) u.add(plus);
   return u;
+}
+/* What a +1 cell means: a name (or names split by ; or ,), a yes, or a number of unnamed +1s. */
+function plusNames(cell, host) {
+  const v = String(cell || "").trim();
+  if (!v || /^(no|n|none|0|false|-|n\/a)$/i.test(v)) return [];
+  if (/^(yes|y|x|true|✓|✔|\+1)$/i.test(v)) return [`Guest of ${host}`];
+  if (/^\+?\d$/.test(v)) { const k = Math.min(9, Number(v.replace("+", ""))); return Array.from({ length: k }, (_, i) => `Guest${k > 1 ? " " + (i + 1) : ""} of ${host}`); }
+  return v.split(/\s*[;,]\s*|\s+(?:and|&)\s+(?=[A-Z])/).map(x => x.trim()).filter(Boolean).slice(0, 9);
 }
 /* Turns the sheet into the guest list, keeping each guest's id the same as last time when the name is the
    same, so check-ins already made stay with the right person if the list is loaded again. */
@@ -355,7 +426,9 @@ function buildList(P) {
     if (!t && P.fill) t = last; else if (t) last = t;
     if (!n || /^(name|guest|full name)$/i.test(n)) continue;
     const x = {}; extra.forEach(i => { if (r[i]) x[P.head[i]] = r[i].slice(0, 160); });
-    out.push(guest(slug(n, taken), n.slice(0, 120), String(t).slice(0, 20), x));
+    const g = guest(slug(n, taken), n.slice(0, 120), String(t).slice(0, 20), x);
+    out.push(g);
+    if (P.plus >= 0) plusNames(r[P.plus], g.n).forEach(pn => out.push(guest(slug(pn, taken), pn.slice(0, 120), g.t, {}, false, g.id)));
   }
   return out;
 }
@@ -394,26 +467,28 @@ function mapStep(text) {
   const rows = parseCells(text), box = $("#lMap");
   if (rows.length < 1) { box.innerHTML = `<p class="note">Nothing to read there.</p>`; return; }
   const R = readSheet(rows);
-  const used = usedCols(R.name, R.table);
+  const used = usedCols(R.name, R.table, R.plus);
   const P = { ...R, fill: false, extra: R.head.map((h, i) => i).filter(i => !used.has(i) && R.body.some(r => r[i])).slice(0, 4) };
   const nameOpts = R.head.map((h, i) => [`c${i}`, h]);
   const fi = R.head.findIndex(h => /first/i.test(h)), la = R.head.findIndex(h => /last|surname/i.test(h));
   if (fi >= 0 && la >= 0) nameOpts.unshift([`fl${fi}-${la}`, `${R.head[fi]} + ${R.head[la]}`]);
   const draw = () => {
-    const list = buildList(P), blank = list.filter(g => !g.t).length, u = usedCols(P.name, P.table);
+    const list = buildList(P), blank = list.filter(g => !g.t && !g.h).length, u = usedCols(P.name, P.table, P.plus), np = list.filter(g => g.h).length;
     box.innerHTML = `<h3>2. Check the columns</h3>
       <div class="two"><label class="field"><span>Guest's name</span><select id="mName">${nameOpts.map(([v, l]) => `<option value="${v}"${v === P.name ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label class="field"><span>Table</span><select id="mTable"><option value="-1">No table column</option>${R.head.map((h, i) => `<option value="${i}"${i === P.table ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></label></div>
+      <label class="field"><span>+1s (a name, "yes", or how many)</span><select id="mPlus"><option value="-1">No +1 column</option>${R.head.map((h, i) => `<option value="${i}"${i === P.plus ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></label>
       <p class="note" style="margin:0 0 4px">Also show on the guest's card:</p>
       ${R.head.map((h, i) => u.has(i) ? "" : `<label class="chk"><input type="checkbox" data-x="${i}"${P.extra.includes(i) ? " checked" : ""}> ${esc(h)}</label>`).join("")}
       ${blank ? `<label class="chk"><input type="checkbox" id="mFill"${P.fill ? " checked" : ""}> ${blank} guests have no table. Use the table from the row above (for sheets where a table is written once per group).</label>` : ""}
       <table class="prev"><thead><tr><th>Name</th><th>Table</th>${P.extra.map(i => `<th>${esc(R.head[i])}</th>`).join("")}</tr></thead>
-        <tbody>${list.slice(0, 5).map(g => `<tr><td>${esc(g.n)}</td><td>${esc(g.t)}</td>${P.extra.map(i => `<td>${esc(g.x[R.head[i]] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table>
-      <p class="note">${list.length} guests found${R.hadHead ? "" : " (no header row found, so the columns are named by letter)"}.</p>
+        <tbody>${list.slice(0, 6).map(g => `<tr><td>${esc(g.n)}${g.h ? " <small>(+1)</small>" : ""}</td><td>${esc(g.t)}</td>${P.extra.map(i => `<td>${esc(g.x[R.head[i]] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <p class="note">${list.length} guests found${np ? `, ${np} of them +1s` : ""}${R.hadHead ? "" : " (no header row found, so the columns are named by letter)"}.</p>
       <button type="button" class="btn pri wide" id="mLoad"${list.length ? "" : " disabled"}>Load ${list.length} guests</button>
       <p class="note" style="margin-top:8px">${S.list ? "This replaces the list on every laptop. Guests already checked in stay checked in." : "Every laptop at the door gets the list right away."}</p>`;
     $("#mName").onchange = e => { P.name = e.target.value; draw(); };
     $("#mTable").onchange = e => { P.table = Number(e.target.value); draw(); };
+    $("#mPlus").onchange = e => { P.plus = Number(e.target.value); P.extra = P.extra.filter(i => i !== P.plus); draw(); };
     box.querySelectorAll("[data-x]").forEach(c => c.onchange = () => { P.extra = [...box.querySelectorAll("[data-x]:checked")].map(x => Number(x.dataset.x)); draw(); });
     if ($("#mFill")) $("#mFill").onchange = e => { P.fill = e.target.checked; draw(); };
     $("#mLoad").onclick = () => saveList(list, P.extra.map(i => R.head[i]));
@@ -422,7 +497,7 @@ function mapStep(text) {
 }
 
 async function saveList(list, cols) {
-  const json = JSON.stringify(list.map(g => [g.id, g.n, g.t, g.x]));
+  const json = JSON.stringify(list.map(g => g.h ? [g.id, g.n, g.t, g.x, g.h] : [g.id, g.n, g.t, g.x]));
   if (json.length > 900000) { toast("That list is too big to load in one go."); return; }
   const btn = $("#mLoad"); if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
   try {
@@ -440,10 +515,10 @@ async function saveList(list, cols) {
 
 function report() {
   const q = v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
-  const lines = [["Name", "Table", "Here", "Checked in at", "Checked in by", "Walk-in"].join(",")];
+  const lines = [["Name", "Table", "Here", "Checked in at", "Checked in by", "Walk-in", "+1 with"].join(",")];
   everyone().sort((a, b) => natural(a.t, b.t) || natural(lastKey(a), lastKey(b))).forEach(g => {
     const a = S.arr.get(g.id), inn = !!(a && a.in);
-    lines.push([g.n, g.t, inn ? "Yes" : "No", inn ? new Date(a.at).toLocaleString() : "", inn ? a.byName || a.by || "" : "", g.walkin ? "Yes" : ""].map(q).join(","));
+    lines.push([g.n, g.t, inn ? "Yes" : "No", inn ? new Date(a.at).toLocaleString() : "", inn ? a.byName || a.by || "" : "", g.walkin ? "Yes" : "", (hostOf(g) || {}).n || ""].map(q).join(","));
   });
   const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
   const a = document.createElement("a");
@@ -488,7 +563,8 @@ function wire() {
     const t = e.target.closest("button, [data-close]");
     if (e.target.id === "sheet") { closeSheet(); q.focus(); return; }
     if (!t) return;
-    if (t.matches("[data-id]")) openGuest(t.dataset.id);
+    if (t.matches("[data-addplus]")) addPlusForm(t.dataset.addplus);
+    else if (t.matches("[data-id]")) openGuest(t.dataset.id);
     else if (t.matches("[data-in]")) checkIn(t.dataset.in);
     else if (t.matches("[data-undo]")) undo(t.dataset.undo);
     else if (t.matches("[data-close]")) { closeSheet(); q.focus(); }
@@ -512,7 +588,7 @@ function wire() {
     if (!$("#yay").hidden) { e.preventDefault(); endYay(); if (e.key.length === 1 && e.key !== " ") { q.value = e.key; S.q = e.key; render(); } return; }
     if (!$("#sheet").hidden) {
       if (e.key === "Escape") { closeSheet(); q.focus(); }
-      else if (e.key === "Enter" && !e.target.closest("form, textarea, select, input, .card.big")) { const b = $("#sheet [data-in]"); if (b) { e.preventDefault(); b.click(); } }
+      else if (e.key === "Enter" && !e.target.closest("form, textarea, select, input, .card.big")) { const b = $("#sheet .btn.go"); if (b) { e.preventDefault(); b.click(); } }
       return;
     }
     if (e.key === "/" && document.activeElement !== q) { e.preventDefault(); q.focus(); }
@@ -534,9 +610,11 @@ async function mountApps(acc, isOwner) {
 }
 
 function setList(d) {
-  if (!d || !d.json) { S.list = null; S.cols = []; return; }
-  try { S.list = JSON.parse(d.json).map(([id, n, t, x]) => guest(id, n, t, x)); S.cols = d.cols || []; }
+  if (!d || !d.json) { S.list = null; S.cols = []; S.idx = new Map(); S.plusIdx = new Map(); return; }
+  try { S.list = JSON.parse(d.json).map(([id, n, t, x, h]) => guest(id, n, t, x, false, h)); S.cols = d.cols || []; }
   catch (e) { console.warn("[checkin] the guest list couldn't be read", e); S.list = null; }
+  S.idx = new Map((S.list || []).map(g => [g.id, g])); S.plusIdx = new Map();
+  (S.list || []).forEach(g => { if (g.h) { if (!S.plusIdx.has(g.h)) S.plusIdx.set(g.h, []); S.plusIdx.get(g.h).push(g); } });
   if (S.sel) { const g = everyone().find(x => x.id === S.sel); if (g && !$("#sheet").hidden) drawGuest(g); }
 }
 function fail(e) {
