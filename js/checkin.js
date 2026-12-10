@@ -337,24 +337,29 @@ function backToSearch() {
 function walkinForm(name) {
   sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="wTitle">
     <button type="button" class="close" data-close aria-label="Close">×</button>
-    <p class="kick">Not on the list</p><h2 id="wTitle">Add a walk-in</h2>
+    <p class="kick">Not on the list</p><h2 id="wTitle">Add a guest</h2>
     <form id="wForm">
-      <label class="field"><span>Their name</span><input name="n" required maxlength="120" value="${esc(name || "")}" autocomplete="off"></label>
+      <label class="field"><span>Their name</span><input name="n" required maxlength="100" value="${esc(name || "")}" autocomplete="off"></label>
       <label class="field"><span>Table (if you know it)</span><input name="t" maxlength="20" autocomplete="off" placeholder="Leave blank if not sure"></label>
+      <label class="chk"><input type="checkbox" name="plus"> They brought a +1</label>
+      <label class="field" id="wPlusName" hidden><span>The +1's name (if they give it)</span><input name="p" maxlength="80" autocomplete="off" placeholder="Leave blank if not sure"></label>
       <button class="btn go" type="submit">Add and check in</button>
       <p class="hint">This adds them here only. The Google Sheet doesn't change.</p>
     </form></div>`);
   const f = $("#wForm");
   requestAnimationFrame(() => { f.n.focus(); f.n.select(); });
+  f.plus.addEventListener("change", () => { $("#wPlusName").hidden = !f.plus.checked; if (f.plus.checked) f.p.focus(); });
+  f.p.addEventListener("input", () => { if (f.p.value.trim()) f.plus.checked = true; });
   f.addEventListener("submit", e => {
     e.preventDefault();
     const n = f.n.value.trim(); if (!n) return;
-    const id = "walkin-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const g = guest(id, n, f.t.value.trim(), {}, true);
-    FBX.setArrival(id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: n.slice(0, 120), table: g.t.slice(0, 20) })
-      .catch(err => { console.warn("[checkin]", err); toast("That walk-in didn't save. Try again."); });
+    const mk = (nm, t) => guest("walkin-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nm.slice(0, 120), t, {}, true);
+    const g = mk(n, f.t.value.trim()), group = [g];
+    if (f.plus.checked || f.p.value.trim()) group.push(mk((f.p.value.trim() || "Guest") + " (+1 with " + n + ")", g.t));
+    group.forEach(x => FBX.setArrival(x.id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: x.n, table: x.t.slice(0, 20) })
+      .catch(err => { console.warn("[checkin]", err); toast("That guest didn't save. Try again."); }));
     closeSheet();
-    yay([g]);
+    yay(group);
   });
 }
 
