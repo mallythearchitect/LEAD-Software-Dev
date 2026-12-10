@@ -184,12 +184,17 @@ const lev = (a, b) => {
 };
 /* Could these be the same person written two ways? A corrected spelling, a title added or dropped, or the
    same last name and first initial at the same table. Never merged on its own: it goes to review. */
+/* Words that don't tell two people apart: titles, Jr./Sr., middle initials. */
+const NOISE = new Set(["dr", "mr", "mrs", "ms", "miss", "hon", "rev", "pastor", "mayor", "senator", "sen", "rep", "representative", "state", "alder", "alderman", "alderwoman", "councilman", "councilwoman", "jr", "sr", "ii", "iii", "iv"]);
+const core = k => k.split(" ").filter(w => w.length > 1 && !NOISE.has(w));
 function similar(e, g) {
   const a = e.key.replace(/ #\d+$/, ""), b = g.key.replace(/ #\d+$/, "");
   if (!a || !b) return false;
   const ta = a.split(" "), tb = b.split(" ");
   const [s, l] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
   if (s.length >= 2 && s.every(w => l.includes(w))) return true;
+  const ca = core(a), cb = core(b), [cs, cl] = ca.length <= cb.length ? [ca, cb] : [cb, ca];
+  if (cs.length >= 2 && cs.every(w => cl.includes(w))) return true;
   const len = Math.max(a.length, b.length);
   if (len >= 5 && lev(a, b) <= (len >= 12 ? 3 : 2)) return true;
   if (e.t && e.t === g.t && ta.length >= 2 && tb.length >= 2 && ta[ta.length - 1] === tb[tb.length - 1] && ta[0][0] === tb[0][0]) return true;
