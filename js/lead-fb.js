@@ -163,4 +163,13 @@ export const setGuestList = d => fs.setDoc(ref("guestList", "list"), { json: Str
 export const watchArrivals = (cb, onErr) => fs.onSnapshot(fs.collection(db, "arrivals"), { includeMetadataChanges: true },
   sn => cb(rows(sn), sn.metadata.hasPendingWrites, sn.metadata.fromCache), onErr || (() => {}));
 export const setArrival = (id, d) => fs.setDoc(ref("arrivals", id), { ...d, by: meEmail(), at: fs.serverTimestamp() });
+/* Checks a guest in only if no other laptop got there first: the database looks, then writes, in one step.
+   Returns {ok: true}, or {ok: false, rec} with the check-in that was already there. It needs the connection;
+   js/checkin.js uses setArrival (saved here, sent when back) when there is none. */
+export const claimArrival = (id, d) => fs.runTransaction(db, async tx => {
+  const r = ref("arrivals", id), s = await tx.get(r);
+  if (s.exists() && s.data().in) return { ok: false, rec: { id, ...s.data(), at: ms(s.data().at) } };
+  tx.set(r, { ...d, by: meEmail(), at: fs.serverTimestamp() });
+  return { ok: true };
+});
 export const clearArrivals = ids => writeMany(ids.map(id => ({ op: "del", col: "arrivals", id })));

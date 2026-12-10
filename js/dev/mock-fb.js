@@ -298,4 +298,10 @@ export async function setArrival(id, d) {
   if (Object.keys(d).some(k => !ok.includes(k)) || typeof d.in !== "boolean" || String(d.byName || "").length > 80 || String(id).length > 100) throw err("that check-in record isn't allowed", "invalid-argument");
   col("arrivals").set(String(id), { ...clone(d), by: w.email, at: Date.now() }); changed("arrivals");
 }
+export async function claimArrival(id, d) {
+  live();
+  const cur = col("arrivals").get(String(id));
+  if (cur && cur.in) return { ok: false, rec: { id: String(id), ...clone(cur) } };
+  await setArrival(id, d); return { ok: true };
+}
 export async function clearArrivals(ids) { guestLead(); ids.forEach(id => col("arrivals").delete(id)); changed("arrivals"); }

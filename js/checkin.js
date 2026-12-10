@@ -45,7 +45,7 @@ const S = {
   info: {}, list: null, cols: [],          // the guest list: [{id, n, t, x, key, toks}]
   arr: new Map(),                          // guest id → arrival record
   q: "", f: "all", v: "names", table: null,
-  sel: null, pending: false, cache: false, failed: false,
+  sel: null, pending: false, cache: false, failed: false, claiming: null,
 };
 
 // ---------------------------------------------------------------- words and names
@@ -197,14 +197,37 @@ function drawGuest(g) {
   if (b) b.focus();
 }
 
-function checkIn(id) {
+/* With Wi-Fi, the database checks first and saves only if no other laptop got there first, so two laptops
+   tapping the same guest at the same moment can't both welcome them: the second one is told who did.
+   Without Wi-Fi (or if the database takes more than 4 seconds), the check-in is saved on this laptop and
+   sent when the connection is back, so the line keeps moving. */
+const online = () => navigator.onLine && !S.cache && !S.failed;
+async function checkIn(id) {
   const g = everyone().find(x => x.id === id);
-  if (!g) return;
+  if (!g || S.claiming) return;
   if (isIn(id)) { drawGuest(g); toast("Already checked in"); return; }
   const rec = { in: true, byName: S.me.name.slice(0, 80) };
   if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) });
-  // Shown straight away; the database confirms in the background (and holds it while the Wi-Fi is out).
-  FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("That check-in didn't save. Try again."); });
+  const btn = $("#sheet [data-in]");
+  if (btn) { btn.disabled = true; btn.lastChild.textContent = " Checking…"; }
+  let res = null;
+  if (online()) {
+    S.claiming = id;
+    try { res = await Promise.race([FBX.claimArrival(id, rec), new Promise(done => setTimeout(() => done(null), 4000))]); }
+    catch (e) {
+      console.warn("[checkin]", (e && e.code) || e);
+      if (e && e.code === "permission-denied") { S.claiming = null; toast("The database said no. Ask a coordinator."); drawGuest(g); return; }
+    }
+    S.claiming = null;
+  }
+  if (res && !res.ok) {
+    S.arr.set(id, res.rec);
+    render(); drawGuest(g);
+    toast(`${firstName(res.rec.byName) || "Someone"} just checked them in on another laptop.`);
+    return;
+  }
+  // No connection, or too slow: keep it on this laptop; the database gets it when the Wi-Fi is back.
+  if (!res) FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("That check-in didn't save. Try again."); });
   closeSheet();
   yay(g);
 }
@@ -545,7 +568,7 @@ async function start(u, acc, isOwner, ROLES) {
     S.pending = !!pending; S.cache = !!cache;
     render();
     // Someone on another laptop checked in the guest whose card is open here: show it.
-    if (S.sel && !$("#sheet").hidden) { const g = everyone().find(x => x.id === S.sel); if (g) drawGuest(g); }
+    if (S.sel && S.sel !== S.claiming && !$("#sheet").hidden) { const g = everyone().find(x => x.id === S.sel); if (g) drawGuest(g); }
   }, fail);
   $("#q").focus();
 }
