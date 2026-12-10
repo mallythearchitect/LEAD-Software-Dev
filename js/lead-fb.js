@@ -173,3 +173,36 @@ export const claimArrival = (id, d) => fs.runTransaction(db, async tx => {
   return { ok: true };
 });
 export const clearArrivals = ids => writeMany(ids.map(id => ({ op: "del", col: "arrivals", id })));
+
+/* Seating (Tables tab). guestList/tables: each table's seats, name and place on the floor plan, as text.
+   guestList/seats: seat changes made at the gala (a guest moved, seated or released), kept apart from the
+   list so loading a new copy of the sheet never undoes them. Both are read live by every laptop. */
+const jsonOf = d => { try { return d && d.json ? JSON.parse(d.json) : null; } catch (e) { return null; } };
+export const watchSeats = (cb, onErr) => fs.onSnapshot(ref("guestList", "seats"), s => cb(data(s)), onErr || (() => {}));
+export const watchTables = (cb, onErr) => fs.onSnapshot(ref("guestList", "tables"), s => cb(jsonOf(data(s))), onErr || (() => {}));
+/* A seat change, decided by fn with what the database has at that moment ({moves, tables, list}). If
+   another laptop changes seats first, the database runs fn again with the new state, so two laptops
+   can't both take a table's last seat. fn returns {moves} to save, or anything else to save nothing. */
+export const seatTxn = (fn, byName) => fs.runTransaction(db, async tx => {
+  const s = await tx.get(ref("guestList", "seats")), t = await tx.get(ref("guestList", "tables")), l = await tx.get(ref("guestList", "list"));
+  const sd = s.exists() ? s.data() : {};
+  const res = fn({ moves: sd.moves || {}, tables: (jsonOf(t.exists() ? t.data() : null) || {}).tables || {}, list: jsonOf(l.exists() ? l.data() : null) || [] });
+  if (res && res.moves) tx.set(ref("guestList", "seats"), { moves: res.moves, rev: (Number(sd.rev) || 0) + 1, by: meEmail(), byName: String(byName || "").slice(0, 80), at: fs.serverTimestamp() });
+  return res;
+});
+/* Table seats, names and new tables (owner, coordinators, executives). fn gets {tables, marks}. */
+export const tablesTxn = fn => fs.runTransaction(db, async tx => {
+  const t = await tx.get(ref("guestList", "tables"));
+  const res = fn(jsonOf(t.exists() ? t.data() : null) || { tables: {}, marks: [] });
+  if (res && res.tables) tx.set(ref("guestList", "tables"), { json: JSON.stringify(res.tables), rev: String(Date.now()), by: meEmail(), at: fs.serverTimestamp() });
+  return res;
+});
+/* Loading a new copy of the sheet. fn sees the list as the database has it right now ({list, tables}) and
+   can refuse (it does when the list changed since the preview). One step: all of it saves, or none. */
+export const importTxn = fn => fs.runTransaction(db, async tx => {
+  const l = await tx.get(ref("guestList", "list")), t = await tx.get(ref("guestList", "tables"));
+  const res = fn({ list: l.exists() ? l.data() : null, tables: jsonOf(t.exists() ? t.data() : null) || { tables: {}, marks: [] } });
+  if (res && res.list) tx.set(ref("guestList", "list"), { json: String(res.list.json), cols: (res.list.cols || []).map(String), count: Number(res.list.count) || 0, rev: String(res.list.rev || ""), by: meEmail(), at: fs.serverTimestamp() });
+  if (res && res.tables) tx.set(ref("guestList", "tables"), { json: JSON.stringify(res.tables), rev: String(Date.now()), by: meEmail(), at: fs.serverTimestamp() });
+  return res;
+});
