@@ -282,3 +282,26 @@ export async function setGalaScore(d) {
 export const watchGalaBoard = (cb, onErr) => watchCol("galaScores", () => true, cb, onErr, live);
 // Demo codes (door 0000, Wi-Fi demo-wifi, laptop demo-laptop, cart demo-cart), scrambled with the team password.
 const MOCK_CODES = {"v": 1, "center": "east-hartford", "salt": "BFQZke1Av9RcsZo/cPALhg==", "iv": "+GKM0Y0td+pIVvEz", "ct": "MTFYP9P5TgmOjZ1T6eunxyr03picss7AMJJQxxY7JLm5EPKBSdR8MUD1U3auooTvLsvdgeOjnMWSuW2HKrOs1YiTwRnODMW5dYNAmLEAiyGqSOq81Q9flpuu42om+iHz", "it": 600000, "fields": ["door", "wifi", "mac", "cart"], "at": "2026-11-09"};
+
+// ---------------------------------------------------------------- gala check-in: the same functions as lead-fb.js
+const guestLead = () => { const w = live(); if (!isLead(w)) throw err("only coordinators, executives and the owner can change the guest list"); return w; };
+export async function getGuestInfo() { live(); return clone(col("guestList").get("info")) || null; }
+export async function setGuestInfo(d) { const w = guestLead(); col("guestList").set("info", { ...(col("guestList").get("info") || {}), ...clone(d), by: w.email, at: Date.now() }); changed("guestList"); }
+export function watchGuestList(cb, onErr) {
+  const l = { col: "guestList", run: () => { try { live(); } catch (e) { listeners.delete(l); if (onErr) onErr(e); return; } cb(clone(col("guestList").get("list")) || null); } };
+  listeners.add(l); later(l.run); return () => listeners.delete(l);
+}
+export async function setGuestList(d) { const w = guestLead(); col("guestList").set("list", { json: String(d.json), cols: clone(d.cols || []), count: Number(d.count) || 0, rev: String(d.rev || ""), by: w.email, at: Date.now() }); changed("guestList"); }
+export const watchArrivals = (cb, onErr) => watchCol("arrivals", () => true, r => cb(r, false, false), onErr, live);
+export async function setArrival(id, d) {
+  const w = live(), ok = ["in", "byName", "walkin", "name", "table"];
+  if (Object.keys(d).some(k => !ok.includes(k)) || typeof d.in !== "boolean" || String(d.byName || "").length > 80 || String(id).length > 100) throw err("that check-in record isn't allowed", "invalid-argument");
+  col("arrivals").set(String(id), { ...clone(d), by: w.email, at: Date.now() }); changed("arrivals");
+}
+export async function claimArrival(id, d) {
+  live();
+  const cur = col("arrivals").get(String(id));
+  if (cur && cur.in) return { ok: false, rec: { id: String(id), ...clone(cur) } };
+  await setArrival(id, d); return { ok: true };
+}
+export async function clearArrivals(ids) { guestLead(); ids.forEach(id => col("arrivals").delete(id)); changed("arrivals"); }

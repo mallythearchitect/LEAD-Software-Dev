@@ -150,3 +150,26 @@ const galaNum = v => Math.max(0, Math.round(Number(v) || 0));
 export const setGalaScore = d => fs.setDoc(ref("galaScores", meEmail()), { email: meEmail(), name: String(d.name || "").slice(0, 40), points: galaNum(d.points), faces: galaNum(d.faces), roles: galaNum(d.roles),
   tables: galaNum(d.tables), of: galaNum(d.of), stars: galaNum(d.stars), games: galaNum(d.games), date: String(d.date || "").slice(0, 10), at: fs.serverTimestamp() });
 export const watchGalaBoard = (cb, onErr) => watch(fs.collection(db, "galaScores"), cb, onErr);
+
+// ---------------------------------------------------------------- gala check-in (checkin.html): the guest list and who has arrived
+// Each of these mirrors a block in firestore.rules; dev/mock-fb.js has the same functions.
+// The guest list lives in guestList/list as one piece of text, never in the code.
+export async function getGuestInfo() { return data(await fs.getDoc(ref("guestList", "info"))); }
+export const setGuestInfo = d => fs.setDoc(ref("guestList", "info"), { ...d, by: meEmail(), at: fs.serverTimestamp() }, { merge: true });
+export const watchGuestList = (cb, onErr) => fs.onSnapshot(ref("guestList", "list"), s => cb(data(s)), onErr || (() => {}));
+export const setGuestList = d => fs.setDoc(ref("guestList", "list"), { json: String(d.json), cols: (d.cols || []).map(String), count: Number(d.count) || 0, rev: String(d.rev || ""), by: meEmail(), at: fs.serverTimestamp() });
+/* Calls back with every arrival record, whether some of this laptop's check-ins are still on their way
+   to the database, and whether what it has came from this laptop only (no connection). */
+export const watchArrivals = (cb, onErr) => fs.onSnapshot(fs.collection(db, "arrivals"), { includeMetadataChanges: true },
+  sn => cb(rows(sn), sn.metadata.hasPendingWrites, sn.metadata.fromCache), onErr || (() => {}));
+export const setArrival = (id, d) => fs.setDoc(ref("arrivals", id), { ...d, by: meEmail(), at: fs.serverTimestamp() });
+/* Checks a guest in only if no other laptop got there first: the database looks, then writes, in one step.
+   Returns {ok: true}, or {ok: false, rec} with the check-in that was already there. It needs the connection;
+   js/checkin.js uses setArrival (saved here, sent when back) when there is none. */
+export const claimArrival = (id, d) => fs.runTransaction(db, async tx => {
+  const r = ref("arrivals", id), s = await tx.get(r);
+  if (s.exists() && s.data().in) return { ok: false, rec: { id, ...s.data(), at: ms(s.data().at) } };
+  tx.set(r, { ...d, by: meEmail(), at: fs.serverTimestamp() });
+  return { ok: true };
+});
+export const clearArrivals = ids => writeMany(ids.map(id => ({ op: "del", col: "arrivals", id })));

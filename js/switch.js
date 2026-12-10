@@ -12,6 +12,7 @@ const ICON = {
   team: '<circle cx="13" cy="5" r="2"/><path d="M9.5 21l2-5.5-2.5-2.5 1.5-5 3 1.5 2 2.5 3 .5"/><path d="M10.5 8L7 9.5 6 13"/><path d="M12.5 15.5l3 2 .5 3.5"/>',
   bills: '<path d="M3.5 9.5 12 4.5l8.5 5"/><path d="M5.5 10v7M9.8 10v7M14.2 10v7M18.5 10v7"/><path d="M4 19.5h16"/>',
   gala: '<path d="M8 4.5h8v4a4 4 0 0 1-8 0z"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.6 3M16 6h2.5a2.5 2.5 0 0 1-2.6 3"/><path d="M12 12.5v4M8.5 19.5h7M10 16.5h4"/>',
+  checkin: '<rect x="5" y="4" width="14" height="17" rx="2.5"/><path d="M9 4h6M8.5 12.5l2.5 2.5 4.5-4.5"/>',
   owner: '<path d="M12 4l7 2.5v5c0 4.2-2.9 7.2-7 8.5-4.1-1.3-7-4.3-7-8.5v-5z"/><path d="M9.2 12.2l2 2 3.6-3.8"/>',
   apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
 };
@@ -42,18 +43,20 @@ a.sw-row:hover{background:#eef1f7}
 @media (prefers-color-scheme:dark){.sw-sheet{background:#161f36;color:#e6ebf7}a.sw-row:hover,.sw-row[aria-current]{background:#202b4a}.sw-t small,.sw-here{color:#93a1bf}.sw-close{background:#161f36;color:#e6ebf7;border-color:#2a365a}}
 `;
 
-/* o.here     which app this page is: "gala" or "owner"
+/* o.here     which app this page is: "gala", "checkin" or "owner"
    o.hub      the hub's address from this page (it may carry the offline test settings)
    o.game     the gala game's address, or "" when this person can't open it
    o.admin    the owner page's address, or "" when this person isn't the owner
    o.staff    true for the owner, executives, coordinators and assistant coordinators: every hub app
    o.canvass  true for a canvasser: the Canvassing app
+   o.checkin  gala check-in's address, or "" when this person can't open it
    Returns the button, ready to be placed on the page. */
 export function switchButton(o) {
   if (!document.getElementById("sw-css")) { const st = document.createElement("style"); st.id = "sw-css"; st.textContent = CSS; document.head.appendChild(st); }
   const list = [{ k: "hub", n: "Central hub", d: "Today, the calendar, and quick links to everything", href: o.hub, c: "#193069" }];
   HUB_APPS.filter(a => o.staff || (o.canvass && a[0] === "team")).forEach(a => list.push({ k: a[0], n: a[1], d: a[2], href: o.hub + "#" + a[0], c: a[3] }));
   if (o.game || o.here === "gala") list.push({ k: "gala", n: "Work the Room", d: "The gala game", href: o.game, c: "#e09a06" });
+  if (o.checkin || o.here === "checkin") list.push({ k: "checkin", n: "Gala check-in", d: "Find a guest, see their table, check them in", href: o.checkin, c: "#2f9e44" });
   if (o.admin || o.here === "owner") list.push({ k: "owner", n: "Owner page", d: "Let people in", href: o.admin, c: "#4b5a7a" });
   const btn = document.createElement("button");
   btn.type = "button"; btn.className = "sw-btn"; btn.title = "Apps"; btn.setAttribute("aria-label", "Apps"); btn.setAttribute("aria-haspopup", "dialog");

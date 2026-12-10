@@ -42,6 +42,7 @@ The **owner** (the first person to claim the hub) sees and changes everything an
 | `js/firebase-config.js` | Which Firebase project to use. These values are meant to be public. |
 | `js/demo-data.js` | Made-up demo data for all 7 centers (invented names, 555-01xx phones, example.org emails). |
 | `admin.html`, `js/admin.js` | The owner page: waiting list, people, name list, data. |
+| `checkin.html`, `js/checkin.js` | Gala check-in: find a guest by name, see their table, check them in, live on every laptop at the door. The guest list and the check-ins live in the database (`guestList`, `arrivals`), never in the code. |
 | `gala.html`, `js/gala.js` | Work the Room, the game for learning the gala guest list. `gala.js` checks sign-in, then gives the game its guest list, saved games and team board from the database. `gala.html` is built by `tools/gala/build_gala.py`, don't edit by hand. |
 | `js/gala-game.js` | The game itself. Built by the same tool. It holds no names. |
 | `tools/gala/` | The game's source (`src/`) and its build tool. |
@@ -75,6 +76,17 @@ A game for learning who is coming to the gala: faces, names, roles and tables. F
 - **Rules.** The three collections above have their own blocks in `firestore.rules`. Publish the rules before the team uses the game. Until then only the owner can use it.
 - **Rebuilding.** `python3 -I tools/gala/build_gala.py <this repo folder>` rewrites `gala.html`, `js/gala-game.js`, the icon and the manifest. Add a private guest list file and a private folder outside this repo to also get the one-file version of the game, which has the guest list inside and must stay out of this repo.
 - **Trying it offline.** `http://localhost:8766/gala.html?offline&as=owner`, then load a guest list file.
+
+## Gala check-in (checkin.html)
+
+The door at the gala: each check-in laptop opens `checkin.html` (or picks **Gala check-in** on "Where to?"), signed in with its own LEAD account.
+
+- **Finding a guest.** Type part of a name ("mar lop" finds Maria López; accents and apostrophes don't matter; a table number finds that table). Enter opens the top match; Enter again checks them in. The welcome shows their table big, then the search clears for the next guest. Typing a letter during the welcome starts the next search.
+- **Live, no refresh.** Every laptop listens to `arrivals/` in the database. A check-in on one shows on all of them in about a second: the count, the "Just arrived" strip, the guest's row, and their card if it is open ("Already checked in at 6:42 by Marcela"). Each guest has one record (`arrivals/{guest id}`), so a guest is never counted twice. With Wi-Fi, a check-in is a look-then-save in one step on the database (`claimArrival`): if two laptops tap the same guest at the same moment, the second is told "Marcela just checked them in on another laptop" instead of showing the welcome. If the Wi-Fi drops (or the database takes over 4 seconds), the light turns red and check-ins are saved on that laptop and sent when it is back (the page must stay open until then); in that state the double-tap check can't run.
+- **The guest list.** The owner, a coordinator or an executive taps **Guest list**, then picks the Google Sheet downloaded as a .csv (File → Download → Comma-separated values), or pastes the copied cells. It finds the name and table columns (First + Last works too) and up to four more columns to show on the card; they can be changed before loading. The sheet itself is never touched. Loading again replaces the list on every laptop live; check-ins stay with each guest because a guest's id comes from their name, so fix spellings before gala night, not during.
+- **Who can do what.** Anyone let in can check a guest in, undo a check-in, or add a walk-in, once check-in is open (loading a list opens it; **Close check-in** shuts it). Levels that only get Work the Room on the hub get Gala check-in too. Only the owner, coordinators and executives load the list, open or close it, and **Clear every check-in** (do this after the training). **Download who came** saves a .csv of everyone with the time and who checked them in.
+- **Turning it on (owner, once).** Publish the new `firestore.rules` (the `guestList` and `arrivals` blocks) in the Firebase console. Until then the page says the database doesn't allow it yet.
+- **Trying it offline.** `http://localhost:8766/checkin.html?offline&as=owner`, then Guest list → paste a few rows. `as=canv` shows a non-coordinator's view in the same tab.
 
 ## Bill Watch
 

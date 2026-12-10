@@ -1,0 +1,600 @@
+/* LEAD — Gala check-in (checkin.html): find a guest by name, see their table, check them in.
+
+   Every laptop at the door has this page open, signed in with its own LEAD account. A check-in is one
+   small record in the team database (arrivals/{guest id}); every open page listens to those records, so
+   when one laptop checks someone in, the other five see it a second later.
+
+   The guest list is copied in from the planning Google Sheet (download it as a .csv, or copy and paste the
+   cells) by the owner, a coordinator or an executive, under "Guest list". The sheet itself is never
+   touched and nothing is printed. The list is stored in guestList/list, never in the code (this repo is
+   public). firestore.rules decides who can read and change each of these.
+
+   Signing in happens on the LEAD front page: someone who isn't signed in, or hasn't been let in yet, is
+   sent there with ?next=checkin and comes back here once they're in.
+
+   Trying it on this computer without Firebase: http://localhost:8766/checkin.html?offline&as=owner */
+const VERSION = new URL(import.meta.url).searchParams.get("v") || "";
+const stamped = p => p + (VERSION ? "?v=" + encodeURIComponent(VERSION) : "");
+const HOSTNAME = location.hostname;
+const LOCAL_HOST = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(HOSTNAME) || HOSTNAME.endsWith(".localhost");
+const QS = new URLSearchParams(location.search);
+const OFFLINE = LOCAL_HOST && QS.has("offline");
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+/* Addresses: the offline test settings ride along, nothing else does. */
+function keepQ() { const q = new URLSearchParams(OFFLINE ? location.search : ""); q.delete("next"); q.delete("hub"); return q.toString().replace(/=(?=&|$)/g, ""); }
+function front(extra) {
+  const q = new URLSearchParams(keepQ());
+  if (extra) q.set(extra, extra === "next" ? "checkin" : "");
+  const s = q.toString().replace(/=(?=&|$)/g, "");
+  return "./" + (s ? "?" + s : "");
+}
+const withQ = page => { const k = keepQ(); return page + (k ? "?" + k : ""); };
+function gate(title, text, btn) {
+  $("#gate").hidden = false; $("#app").hidden = true;
+  $("#gateBody").innerHTML = `<h2>${esc(title)}</h2>${text ? `<p class="muted">${esc(text)}</p>` : ""}${btn || ""}`;
+}
+const retry = '<button class="btn pri" type="button" onclick="location.reload()">Try again</button>';
+const toFront = () => `<a class="btn" href="${esc(front("hub"))}">Back to LEAD</a>`;
+
+let FBX = null, current = null, started = false, toastTimer = 0, yayTimer = 0;
+const S = {
+  me: { email: "", name: "" }, lead: false,
+  info: {}, list: null, cols: [],          // the guest list: [{id, n, t, x, key, toks}]
+  arr: new Map(),                          // guest id → arrival record
+  q: "", f: "all", v: "names", table: null,
+  sel: null, pending: false, cache: false, failed: false, claiming: null,
+};
+
+// ---------------------------------------------------------------- words and names
+const norm = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’`.]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const initials = n => { const w = String(n || "").trim().split(/\s+/).filter(Boolean); return ((w[0] || "?")[0] + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
+const firstName = n => String(n || "").trim().split(/\s+/)[0] || "";
+const time = ms => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const tableNum = t => String(t || "").replace(/^\s*table\s*(#|no\.?|number)?\s*/i, "").trim();
+const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+const lastKey = g => { const w = g.key.split(" "); return w[w.length - 1] + " " + g.key; };
+function slug(name, taken) {
+  let s = norm(name).replace(/ /g, "-").slice(0, 70);
+  if (!s) { let h = 0; for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) >>> 0; s = "g" + h.toString(36); }
+  let id = s, n = 2;
+  while (taken.has(id)) id = s + "-" + n++;
+  taken.add(id);
+  return id;
+}
+const guest = (id, n, t, x, walkin) => ({ id, n: String(n || ""), t: tableNum(t), x: x || {}, walkin: !!walkin, key: norm(n), toks: norm(n).split(" ") });
+
+/* Everyone on the list, plus the walk-ins added at the door. */
+function everyone() {
+  const out = (S.list || []).slice(), have = new Set(out.map(g => g.id));
+  for (const [id, a] of S.arr) if (a.walkin && !have.has(id)) out.push(guest(id, a.name, a.table, {}, true));
+  return out;
+}
+const isIn = id => !!(S.arr.get(id) || {}).in;
+
+/* A name matches when every word typed starts one of the name's words ("mar lop" finds Maria Lopez),
+   or the whole thing appears inside the name. A number on its own finds that table too. */
+function score(g, qn, qt) {
+  if (!qn) return 3;
+  if (g.key.startsWith(qn)) return 0;
+  if (qt.every(w => g.toks.some(t => t.startsWith(w)))) return 1;
+  if (qn.length >= 3 && g.key.replace(/ /g, "").includes(qn.replace(/ /g, ""))) return 2;
+  const tq = qn.replace(/^table /, "");
+  if (/^\d+[a-z]?$/.test(tq) && norm(g.t) === tq) return 2;
+  return -1;
+}
+function mark(name, qt) {
+  if (!qt.length) return esc(name);
+  return String(name).split(/(\s+)/).map(w => {
+    const n = norm(w), hit = qt.find(q => q && n.startsWith(q));
+    if (!hit) return esc(w);
+    let i = 0, c = 0;                       // how many of the original letters cover the typed part
+    while (i < w.length && c < hit.length) { if (norm(w[i])) c += norm(w[i]).length; i++; }
+    return `<mark>${esc(w.slice(0, i))}</mark>${esc(w.slice(i))}`;
+  }).join("");
+}
+
+// ---------------------------------------------------------------- drawing the page
+function render() {
+  if (!started) return;
+  const all = everyone(), here = all.filter(g => isIn(g.id)).length, total = all.length;
+  $("#nHere").textContent = here;
+  $("#nLeft").textContent = Math.max(0, total - here);
+  $("#nOf").textContent = total ? `of ${total} guests` : "no guest list yet";
+  $("#barFill").style.width = total ? (100 * here / total).toFixed(1) + "%" : "0";
+  $("#sub").textContent = [S.info.title || "LEAD Gala", S.info.date ? new Date(S.info.date + "T12:00:00").toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ");
+  liveLight();
+  document.querySelectorAll("[data-f]").forEach(b => b.classList.toggle("on", b.dataset.f === S.f));
+  document.querySelectorAll("[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === S.v));
+  $("#tableChip").innerHTML = S.table != null ? `<span class="tchip">Table ${esc(S.table || "not set")} <button type="button" data-untable aria-label="Show every table">×</button></span>` : "";
+  $("#qClear").hidden = !S.q;
+
+  // Just arrived: the last few check-ins, from any laptop.
+  const recent = [...S.arr.entries()].filter(([id, a]) => a.in && all.some(g => g.id === id)).sort((a, b) => b[1].at - a[1].at).slice(0, 8);
+  $("#recent").hidden = !!S.q || !recent.length || S.v !== "names";
+  $("#recent").innerHTML = recent.length ? `<span class="lbl">Just arrived</span>` + recent.map(([id, a]) => {
+    const g = all.find(x => x.id === id);
+    return `<button type="button" class="rc" data-id="${esc(id)}"><span class="ck">✓</span>${esc(g.n)}<small>${g.t ? "T" + esc(g.t) + " · " : ""}${esc(time(a.at))}${a.byName ? " · " + esc(firstName(a.byName)) : ""}</small></button>`;
+  }).join("") : "";
+
+  const empty = $("#empty"), list = $("#list");
+  if (!S.list) {
+    list.innerHTML = "";
+    empty.hidden = false;
+    empty.innerHTML = S.lead
+      ? `<h2>Load the guest list</h2><p>Bring in the guest list from the Google Sheet. The sheet itself won't change.</p><button class="btn pri" type="button" data-openlist>Load the guest list</button>`
+      : `<h2>The guest list isn't loaded yet</h2><p>A coordinator loads it. This page fills in on its own once they do.</p>`;
+    return;
+  }
+  if (S.v === "tables") return renderTables(all);
+
+  const qn = norm(S.q), qt = qn ? qn.split(" ") : [];
+  let rows = all.map(g => ({ g, s: score(g, qn, qt) })).filter(r => r.s >= 0);
+  if (S.f !== "all") rows = rows.filter(r => isIn(r.g.id) === (S.f === "in"));
+  if (S.table != null) rows = rows.filter(r => r.g.t === S.table);
+  rows.sort((a, b) => a.s - b.s || natural(lastKey(a.g), lastKey(b.g)));
+  const CAP = 300, shown = rows.slice(0, CAP);
+  list.innerHTML = shown.map(({ g }) => {
+    const a = S.arr.get(g.id), inn = !!(a && a.in), sub = Object.values(g.x).filter(Boolean)[0] || "";
+    return `<button type="button" class="row${inn ? " in" : ""}" data-id="${esc(g.id)}">
+      <span class="av">${inn ? CHECK : esc(initials(g.n))}</span>
+      <span class="who"><b>${mark(g.n, qt)}${g.walkin ? '<span class="walk">Walk-in</span>' : ""}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>
+      <span class="tb${g.t ? "" : " none"}"><small>Table</small><b>${g.t ? esc(g.t) : "Not set"}</b></span>
+      <span class="st">${inn ? "Here · " + esc(time(a.at)) : "Not here yet"}</span></button>`;
+  }).join("") + (rows.length > CAP ? `<p class="more">Showing ${CAP} of ${rows.length}. Type more of the name to narrow it down.</p>` : "");
+  empty.hidden = rows.length > 0;
+  if (!rows.length) {
+    const what = S.q ? `No one on the list matches “${esc(S.q)}”` : S.f === "in" ? "No one is checked in yet" : S.f === "out" ? "Everyone is here" : "No guests";
+    empty.innerHTML = `<h2>${what}</h2>${S.q ? `<p>Try the last name, or fewer letters.</p>` : ""}${S.q ? `<button class="btn" type="button" data-walkin>Not on the list? Add “${esc(S.q)}” as a walk-in</button>` : ""}`;
+  }
+}
+
+function renderTables(all) {
+  const by = new Map();
+  for (const g of all) { const k = g.t || ""; if (!by.has(k)) by.set(k, []); by.get(k).push(g); }
+  const keys = [...by.keys()].sort((a, b) => (a === "") - (b === "") || natural(a, b));
+  $("#empty").hidden = true;
+  $("#list").innerHTML = `<div class="tables">${keys.map(k => {
+    const gs = by.get(k), n = gs.filter(g => isIn(g.id)).length, full = n === gs.length;
+    return `<button type="button" class="tt${full ? " full" : ""}" data-table="${esc(k)}">
+      <span class="n"><small>Table</small>${k ? esc(k) : "Not set"}</span>
+      <span class="of"><b>${n}</b> of ${gs.length} here</span>
+      <span class="mini"><i style="width:${(100 * n / gs.length).toFixed(0)}%"></i></span></button>`;
+  }).join("")}</div>`;
+}
+
+function liveLight() {
+  const el = $("#live"), off = S.failed || !navigator.onLine || S.cache;
+  el.className = "live" + (off ? " off" : S.pending ? " wait" : "");
+  $("#liveText").textContent = off ? "Offline · check-ins send when back" : S.pending ? "Sending…" : "Live";
+}
+
+// ---------------------------------------------------------------- one guest
+function openGuest(id) {
+  const g = everyone().find(x => x.id === id);
+  if (!g) return;
+  S.sel = id;
+  drawGuest(g);
+}
+function drawGuest(g) {
+  const a = S.arr.get(g.id), inn = !!(a && a.in);
+  const xtra = Object.entries(g.x).filter(([, v]) => v);
+  sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="gName">
+    <button type="button" class="close" data-close aria-label="Close">×</button>
+    <p class="kick">${g.walkin ? "Walk-in" : "Guest"}</p>
+    <h2 id="gName">${esc(g.n)}</h2>
+    <div class="tbig${g.t ? "" : " none"}"><small>Table</small><b>${g.t ? esc(g.t) : "No table on the list"}</b></div>
+    ${xtra.length ? `<dl class="xtra">${xtra.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
+    ${inn
+      ? `<div class="was in"><span class="ck">✓</span><span>Already checked in at ${esc(time(a.at))}${a.byName ? " by " + esc(firstName(a.byName)) : ""}.</span></div>
+         <div class="acts"><button type="button" class="btn pri" data-close>Done</button><button type="button" class="btn" data-undo="${esc(g.id)}">Undo check-in</button></div>`
+      : `<button type="button" class="btn go" data-in="${esc(g.id)}">${CHECK.replace("<svg", '<svg width="30" height="30" style="fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round"')} Check in</button>
+         <p class="hint">Press Enter to check in · Esc to go back</p>`}
+  </div>`);
+  const b = $("#sheet [data-in]") || $("#sheet [data-close].pri");
+  if (b) b.focus();
+}
+
+/* With Wi-Fi, the database checks first and saves only if no other laptop got there first, so two laptops
+   tapping the same guest at the same moment can't both welcome them: the second one is told who did.
+   Without Wi-Fi (or if the database takes more than 4 seconds), the check-in is saved on this laptop and
+   sent when the connection is back, so the line keeps moving. */
+const online = () => navigator.onLine && !S.cache && !S.failed;
+async function checkIn(id) {
+  const g = everyone().find(x => x.id === id);
+  if (!g || S.claiming) return;
+  if (isIn(id)) { drawGuest(g); toast("Already checked in"); return; }
+  const rec = { in: true, byName: S.me.name.slice(0, 80) };
+  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) });
+  const btn = $("#sheet [data-in]");
+  if (btn) { btn.disabled = true; btn.lastChild.textContent = " Checking…"; }
+  let res = null;
+  if (online()) {
+    S.claiming = id;
+    try { res = await Promise.race([FBX.claimArrival(id, rec), new Promise(done => setTimeout(() => done(null), 4000))]); }
+    catch (e) {
+      console.warn("[checkin]", (e && e.code) || e);
+      if (e && e.code === "permission-denied") { S.claiming = null; toast("The database said no. Ask a coordinator."); drawGuest(g); return; }
+    }
+    S.claiming = null;
+  }
+  if (res && !res.ok) {
+    S.arr.set(id, res.rec);
+    render(); drawGuest(g);
+    toast(`${firstName(res.rec.byName) || "Someone"} just checked them in on another laptop.`);
+    return;
+  }
+  // No connection, or too slow: keep it on this laptop; the database gets it when the Wi-Fi is back.
+  if (!res) FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("That check-in didn't save. Try again."); });
+  closeSheet();
+  yay(g);
+}
+function undo(id) {
+  const g = everyone().find(x => x.id === id);
+  if (!g) return;
+  const rec = { in: false, byName: S.me.name.slice(0, 80) };
+  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) });
+  FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("Couldn't undo it. Try again."); });
+  closeSheet();
+  toast(`Check-in undone for ${g.n}`);
+  backToSearch();
+}
+
+/* The welcome: a check drawn in a green ring, their table, and a burst in LEAD's colors. */
+function yay(g) {
+  const colors = ["#FAAB0B", "#35AD2F", "#F65F0B", "#2F60DB"];
+  const bits = Array.from({ length: 22 }, (_, i) => {
+    const ang = (i / 22) * Math.PI * 2, r = 120 + Math.random() * 90;
+    return `<i style="background:${colors[i % 4]};--x:${(Math.cos(ang) * r).toFixed(0)}px;--y:${(Math.sin(ang) * r).toFixed(0)}px"></i>`;
+  }).join("");
+  const el = $("#yay");
+  el.innerHTML = `<div class="yay-card" role="alertdialog" aria-labelledby="yayT"><div class="bits">${bits}</div>
+    <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="c1" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"/><path class="c2" d="M30 52l13 13 27-29"/></svg>
+    <h2 id="yayT">You're checked in!</h2>
+    <p class="nm">Welcome, ${esc(g.n)}</p>
+    <div class="tbig${g.t ? "" : " none"}"><small>Your table</small><b>${g.t ? esc(g.t) : "Ask the host"}</b></div>
+    <p class="tap">Tap anywhere or press any key to keep going</p></div>`;
+  el.hidden = false;
+  clearTimeout(yayTimer);
+  yayTimer = setTimeout(endYay, 3200);
+}
+function endYay() {
+  if ($("#yay").hidden) return;
+  clearTimeout(yayTimer);
+  $("#yay").hidden = true;
+  backToSearch();
+}
+function backToSearch() {
+  S.q = ""; $("#q").value = ""; S.sel = null;
+  render();
+  $("#q").focus();
+}
+
+// ---------------------------------------------------------------- walk-ins
+function walkinForm(name) {
+  sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="wTitle">
+    <button type="button" class="close" data-close aria-label="Close">×</button>
+    <p class="kick">Not on the list</p><h2 id="wTitle">Add a walk-in</h2>
+    <form id="wForm">
+      <label class="field"><span>Their name</span><input name="n" required maxlength="120" value="${esc(name || "")}" autocomplete="off"></label>
+      <label class="field"><span>Table (if you know it)</span><input name="t" maxlength="20" autocomplete="off" placeholder="Leave blank if not sure"></label>
+      <button class="btn go" type="submit">Add and check in</button>
+      <p class="hint">This adds them here only. The Google Sheet doesn't change.</p>
+    </form></div>`);
+  const f = $("#wForm");
+  requestAnimationFrame(() => { f.n.focus(); f.n.select(); });
+  f.addEventListener("submit", e => {
+    e.preventDefault();
+    const n = f.n.value.trim(); if (!n) return;
+    const id = "walkin-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const g = guest(id, n, f.t.value.trim(), {}, true);
+    FBX.setArrival(id, { in: true, byName: S.me.name.slice(0, 80), walkin: true, name: n.slice(0, 120), table: g.t.slice(0, 20) })
+      .catch(err => { console.warn("[checkin]", err); toast("That walk-in didn't save. Try again."); });
+    closeSheet();
+    yay(g);
+  });
+}
+
+// ---------------------------------------------------------------- the guest list (owner, coordinators, executives)
+/* Reads a .csv or .tsv file, or cells pasted from Google Sheets (tabs between cells). */
+function parseCells(text) {
+  text = String(text || "").replace(/^﻿/, "");
+  const first = text.split(/\r?\n/, 1)[0] || "";
+  const d = (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? "\t" : ",";
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"' && cell === "") q = true;
+    else if (c === d) { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.map(r => r.map(c => c.replace(/\s+/g, " ").trim())).filter(r => r.some(Boolean));
+}
+const letter = i => (i >= 26 ? letter(Math.floor(i / 26) - 1) : "") + String.fromCharCode(65 + (i % 26));
+/* Finds the header row and guesses which columns hold the name and the table. */
+function readSheet(rows) {
+  // The header is the row near the top with the most column-name words in it (a title row above it is skipped).
+  let hi = -1, best = 0;
+  rows.slice(0, 8).forEach((r, i) => {
+    const hits = r.filter(c => /\b(name|guest|table|first|last|attendee|organi[sz]ation|title|company|seat)\b/i.test(c) && c.length < 40).length;
+    if (r.filter(Boolean).length >= 2 && hits > best) { best = hits; hi = i; }
+  });
+  const width = Math.max(...rows.map(r => r.length));
+  const head = Array.from({ length: width }, (_, i) => (hi >= 0 && rows[hi][i]) || "Column " + letter(i));
+  const body = rows.slice(hi + 1).map(r => Array.from({ length: width }, (_, i) => r[i] || ""));
+  const find = re => head.findIndex(h => re.test(h));
+  const full = find(/^(full\s*name|name|guest(\s*name)?|attendee(\s*name)?|guest\s*full\s*name)$/i);
+  const fi = find(/first/i), la = find(/last|surname/i), anyName = find(/name|guest|attendee/i);
+  const name = full >= 0 ? "c" + full : fi >= 0 && la >= 0 ? `fl${fi}-${la}` : anyName >= 0 ? "c" + anyName : "c0";
+  let table = find(/^\s*table\s*(#|no\.?|num(ber)?)?\s*$/i);
+  if (table < 0) table = find(/table/i);
+  return { head, body, name, table, hadHead: hi >= 0 };
+}
+function nameOf(r, pick) {
+  if (pick.startsWith("fl")) { const [a, b] = pick.slice(2).split("-").map(Number); return [r[a], r[b]].filter(Boolean).join(" "); }
+  return r[Number(pick.slice(1))] || "";
+}
+function usedCols(pick, table) {
+  const u = new Set(pick.startsWith("fl") ? pick.slice(2).split("-").map(Number) : [Number(pick.slice(1))]);
+  if (table >= 0) u.add(table);
+  return u;
+}
+/* Turns the sheet into the guest list, keeping each guest's id the same as last time when the name is the
+   same, so check-ins already made stay with the right person if the list is loaded again. */
+function buildList(P) {
+  const taken = new Set(), out = [], extra = [...P.extra];
+  let last = "";
+  for (const r of P.body) {
+    const n = nameOf(r, P.name).trim();
+    let t = P.table >= 0 ? r[P.table] : "";
+    if (!t && P.fill) t = last; else if (t) last = t;
+    if (!n || /^(name|guest|full name)$/i.test(n)) continue;
+    const x = {}; extra.forEach(i => { if (r[i]) x[P.head[i]] = r[i].slice(0, 160); });
+    out.push(guest(slug(n, taken), n.slice(0, 120), String(t).slice(0, 20), x));
+  }
+  return out;
+}
+
+function listPanel() {
+  const L = S.list ? S.list.length : 0, on = !!S.info.on;
+  sheet(`<div class="card big" role="dialog" aria-modal="true" aria-labelledby="lTitle">
+    <button type="button" class="close" data-close aria-label="Close">×</button>
+    <p class="kick">Owner, coordinators and executives</p><h2 id="lTitle">Guest list</h2>
+    <div class="box"><p><b>${L ? `${L} guests loaded` : "No guest list yet"}</b>${S.info.loadedBy && L ? ` · by ${esc(firstName(S.info.loadedBy))}` : ""}</p>
+      <p class="note">${on ? "Check-in is open to everyone who's been let in to LEAD." : "Check-in is closed. Only the owner, coordinators and executives can open this page."}</p>
+      <div class="acts" style="margin-top:10px"><button type="button" class="btn sm${on ? "" : " pri"}" data-onoff>${on ? "Close check-in" : "Open check-in to the team"}</button></div></div>
+
+    <h3>1. Bring in the list</h3>
+    <p class="note">In the Google Sheet: <b>File → Download → Comma-separated values (.csv)</b>, then pick that file below. Or select the cells in the sheet, copy, and paste them in the box. The sheet itself doesn't change.</p>
+    <label class="field"><span>The .csv file</span><input type="file" id="lFile" accept=".csv,.tsv,.txt,text/csv,text/plain"></label>
+    <label class="field"><span>Or paste the cells here</span><textarea id="lPaste" placeholder="Name	Table	Organization"></textarea></label>
+    <div id="lMap"></div>
+
+    <h3>Event name</h3>
+    <div class="two"><label class="field"><span>Shown at the top</span><input id="lTitleIn" maxlength="80" value="${esc(S.info.title || "LEAD Gala")}"></label>
+      <label class="field"><span>Date</span><input id="lDate" type="date" value="${esc(S.info.date || "")}"></label></div>
+    <button type="button" class="btn sm" data-savename>Save the name and date</button>
+
+    <h3>After the gala</h3>
+    <div class="acts"><button type="button" class="btn sm" data-report>Download who came (.csv)</button>
+      <button type="button" class="btn sm warn" data-clear>Clear every check-in</button></div>
+    <p class="note" style="margin-top:8px">Clear the practice check-ins after the training, so the count starts at zero on gala night.</p>
+  </div>`);
+  const file = $("#lFile"), paste = $("#lPaste");
+  file.addEventListener("change", async () => { const f = file.files[0]; if (f) mapStep(await f.text()); });
+  paste.addEventListener("input", () => { if (paste.value.trim()) mapStep(paste.value); });
+}
+
+function mapStep(text) {
+  const rows = parseCells(text), box = $("#lMap");
+  if (rows.length < 1) { box.innerHTML = `<p class="note">Nothing to read there.</p>`; return; }
+  const R = readSheet(rows);
+  const used = usedCols(R.name, R.table);
+  const P = { ...R, fill: false, extra: R.head.map((h, i) => i).filter(i => !used.has(i) && R.body.some(r => r[i])).slice(0, 4) };
+  const nameOpts = R.head.map((h, i) => [`c${i}`, h]);
+  const fi = R.head.findIndex(h => /first/i.test(h)), la = R.head.findIndex(h => /last|surname/i.test(h));
+  if (fi >= 0 && la >= 0) nameOpts.unshift([`fl${fi}-${la}`, `${R.head[fi]} + ${R.head[la]}`]);
+  const draw = () => {
+    const list = buildList(P), blank = list.filter(g => !g.t).length, u = usedCols(P.name, P.table);
+    box.innerHTML = `<h3>2. Check the columns</h3>
+      <div class="two"><label class="field"><span>Guest's name</span><select id="mName">${nameOpts.map(([v, l]) => `<option value="${v}"${v === P.name ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      <label class="field"><span>Table</span><select id="mTable"><option value="-1">No table column</option>${R.head.map((h, i) => `<option value="${i}"${i === P.table ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></label></div>
+      <p class="note" style="margin:0 0 4px">Also show on the guest's card:</p>
+      ${R.head.map((h, i) => u.has(i) ? "" : `<label class="chk"><input type="checkbox" data-x="${i}"${P.extra.includes(i) ? " checked" : ""}> ${esc(h)}</label>`).join("")}
+      ${blank ? `<label class="chk"><input type="checkbox" id="mFill"${P.fill ? " checked" : ""}> ${blank} guests have no table. Use the table from the row above (for sheets where a table is written once per group).</label>` : ""}
+      <table class="prev"><thead><tr><th>Name</th><th>Table</th>${P.extra.map(i => `<th>${esc(R.head[i])}</th>`).join("")}</tr></thead>
+        <tbody>${list.slice(0, 5).map(g => `<tr><td>${esc(g.n)}</td><td>${esc(g.t)}</td>${P.extra.map(i => `<td>${esc(g.x[R.head[i]] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      <p class="note">${list.length} guests found${R.hadHead ? "" : " (no header row found, so the columns are named by letter)"}.</p>
+      <button type="button" class="btn pri wide" id="mLoad"${list.length ? "" : " disabled"}>Load ${list.length} guests</button>
+      <p class="note" style="margin-top:8px">${S.list ? "This replaces the list on every laptop. Guests already checked in stay checked in." : "Every laptop at the door gets the list right away."}</p>`;
+    $("#mName").onchange = e => { P.name = e.target.value; draw(); };
+    $("#mTable").onchange = e => { P.table = Number(e.target.value); draw(); };
+    box.querySelectorAll("[data-x]").forEach(c => c.onchange = () => { P.extra = [...box.querySelectorAll("[data-x]:checked")].map(x => Number(x.dataset.x)); draw(); });
+    if ($("#mFill")) $("#mFill").onchange = e => { P.fill = e.target.checked; draw(); };
+    $("#mLoad").onclick = () => saveList(list, P.extra.map(i => R.head[i]));
+  };
+  draw();
+}
+
+async function saveList(list, cols) {
+  const json = JSON.stringify(list.map(g => [g.id, g.n, g.t, g.x]));
+  if (json.length > 900000) { toast("That list is too big to load in one go."); return; }
+  const btn = $("#mLoad"); if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
+  try {
+    await FBX.setGuestList({ json, cols, count: list.length, rev: new Date().toISOString() });
+    await FBX.setGuestInfo({ on: true, count: list.length, loadedBy: S.me.name.slice(0, 80) });
+    S.info = { ...S.info, on: true, count: list.length, loadedBy: S.me.name };
+    closeSheet();
+    toast(`Loaded ${list.length} guests. Check-in is open to the team.`);
+  } catch (e) {
+    console.warn("[checkin]", e);
+    toast(e && e.code === "permission-denied" ? "The database said no. Publish the new database rules first." : "Couldn't load the list. Try again.");
+    if (btn) { btn.disabled = false; btn.textContent = `Load ${list.length} guests`; }
+  }
+}
+
+function report() {
+  const q = v => /[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const lines = [["Name", "Table", "Here", "Checked in at", "Checked in by", "Walk-in"].join(",")];
+  everyone().sort((a, b) => natural(a.t, b.t) || natural(lastKey(a), lastKey(b))).forEach(g => {
+    const a = S.arr.get(g.id), inn = !!(a && a.in);
+    lines.push([g.n, g.t, inn ? "Yes" : "No", inn ? new Date(a.at).toLocaleString() : "", inn ? a.byName || a.by || "" : "", g.walkin ? "Yes" : ""].map(q).join(","));
+  });
+  const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `Gala check-in - who came (${new Date().toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }).replace(/,/g, "")}).csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+let clearArmed = 0;
+function clearAll(btn) {
+  const ids = [...S.arr.keys()];
+  if (!ids.length) { toast("There are no check-ins to clear."); return; }
+  if (Date.now() - clearArmed > 5000) { clearArmed = Date.now(); btn.textContent = `Tap again to clear all ${ids.length}`; return; }
+  clearArmed = 0;
+  btn.disabled = true; btn.textContent = "Clearing…";
+  FBX.clearArrivals(ids).then(() => { toast("Every check-in is cleared. The count is back to zero."); closeSheet(); })
+    .catch(e => { console.warn("[checkin]", e); toast("Couldn't clear them. Try again."); btn.disabled = false; btn.textContent = "Clear every check-in"; });
+}
+
+// ---------------------------------------------------------------- the sheet, the toast
+function sheet(html) { const el = $("#sheet"); el.innerHTML = html; el.hidden = false; }
+function closeSheet() { $("#sheet").hidden = true; $("#sheet").innerHTML = ""; S.sel = null; }
+function toast(text) {
+  const el = $("#toast"); el.textContent = text; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+// ---------------------------------------------------------------- wiring
+function wire() {
+  const q = $("#q");
+  q.addEventListener("input", () => { S.q = q.value; render(); });
+  q.addEventListener("keydown", e => {
+    // Enter opens the top match (or the walk-in form). Its default is stopped so the same key press
+    // can't also press the button or send the form that just opened.
+    if (e.key === "Enter") { e.preventDefault(); const first = $("#list .row"); if (first) openGuest(first.dataset.id); else if (S.q && $("#empty [data-walkin]")) walkinForm(S.q); }
+    if (e.key === "Escape" && q.value) { e.preventDefault(); backToSearch(); }
+    if (e.key === "ArrowDown") { const first = $("#list .row, #list .tt"); if (first) { e.preventDefault(); first.focus(); } }
+  });
+  $("#qClear").addEventListener("click", backToSearch);
+  document.addEventListener("click", e => {
+    const t = e.target.closest("button, [data-close]");
+    if (e.target.id === "sheet") { closeSheet(); q.focus(); return; }
+    if (!t) return;
+    if (t.matches("[data-id]")) openGuest(t.dataset.id);
+    else if (t.matches("[data-in]")) checkIn(t.dataset.in);
+    else if (t.matches("[data-undo]")) undo(t.dataset.undo);
+    else if (t.matches("[data-close]")) { closeSheet(); q.focus(); }
+    else if (t.matches("[data-f]")) { S.f = t.dataset.f; render(); }
+    else if (t.matches("[data-v]")) { S.v = t.dataset.v; render(); }
+    else if (t.matches("[data-table]")) { S.table = t.dataset.table; S.v = "names"; render(); window.scrollTo(0, 0); }
+    else if (t.matches("[data-untable]")) { S.table = null; render(); }
+    else if (t.matches("[data-walkin]")) walkinForm(S.q);
+    else if (t.matches("[data-openlist]") || t.id === "btnList") listPanel();
+    else if (t.matches("[data-onoff]")) FBX.setGuestInfo({ on: !S.info.on }).then(() => { S.info.on = !S.info.on; listPanel(); toast(S.info.on ? "Check-in is open to the team." : "Check-in is closed."); }).catch(() => toast("Couldn't change that. Try again."));
+    else if (t.matches("[data-savename]")) {
+      const title = $("#lTitleIn").value.trim().slice(0, 80) || "LEAD Gala", date = $("#lDate").value;
+      FBX.setGuestInfo({ title, date }).then(() => { S.info.title = title; S.info.date = date; render(); toast("Saved."); }).catch(() => toast("Couldn't save that. Try again."));
+    }
+    else if (t.matches("[data-report]")) report();
+    else if (t.matches("[data-clear]")) clearAll(t);
+  });
+  $("#yay").addEventListener("click", endYay);
+  document.addEventListener("keydown", e => {
+    // The welcome goes away on any key; a letter typed starts the next search straight away.
+    if (!$("#yay").hidden) { e.preventDefault(); endYay(); if (e.key.length === 1 && e.key !== " ") { q.value = e.key; S.q = e.key; render(); } return; }
+    if (!$("#sheet").hidden) {
+      if (e.key === "Escape") { closeSheet(); q.focus(); }
+      else if (e.key === "Enter" && !e.target.closest("form, textarea, select, input, .card.big")) { const b = $("#sheet [data-in]"); if (b) { e.preventDefault(); b.click(); } }
+      return;
+    }
+    if (e.key === "/" && document.activeElement !== q) { e.preventDefault(); q.focus(); }
+  });
+  addEventListener("online", liveLight); addEventListener("offline", liveLight);
+}
+
+/* The Apps button: the way to the hub's apps, and back here. */
+async function mountApps(acc, isOwner) {
+  try {
+    const { switchButton } = await import(stamped("./switch.js"));
+    let gameOn = isOwner || S.lead;
+    if (!gameOn) try { const g = await FBX.getGalaInfo(); gameOn = !!(g && g.on); } catch (e) { /* the game's note can't be read */ }
+    const btn = switchButton({ here: "checkin", hub: front("hub"), game: gameOn ? withQ("gala.html") : "", checkin: "",
+      admin: isOwner ? withQ("admin.html") : "", staff: isOwner || ["exec", "coord", "asst"].includes(acc.role), canvass: acc.role === "canv" });
+    btn.style.background = "rgba(255,255,255,.1)"; btn.style.color = "#fff"; btn.style.borderColor = "rgba(255,255,255,.25)";
+    $("#topBtns").appendChild(btn);
+  } catch (e) { console.warn("[checkin] the Apps button didn't load", e); }
+}
+
+function setList(d) {
+  if (!d || !d.json) { S.list = null; S.cols = []; return; }
+  try { S.list = JSON.parse(d.json).map(([id, n, t, x]) => guest(id, n, t, x)); S.cols = d.cols || []; }
+  catch (e) { console.warn("[checkin] the guest list couldn't be read", e); S.list = null; }
+  if (S.sel) { const g = everyone().find(x => x.id === S.sel); if (g && !$("#sheet").hidden) drawGuest(g); }
+}
+function fail(e) {
+  console.warn("[checkin]", (e && e.code) || e);
+  S.failed = true; liveLight();
+  if (e && e.code === "permission-denied")
+    gate("Can't open the check-in list", S.lead ? "The database doesn't allow it yet. Publish the new database rules (firestore.rules) in the Firebase console, then try again." : "Ask a coordinator to make sure check-in is set up, then try again.", retry + toFront());
+}
+
+async function start(u, acc, isOwner, ROLES) {
+  if (started) return;
+  S.lead = isOwner || !!(ROLES[acc.role] || {}).lead;
+  S.me = { email: u.email, name: String(acc.name || u.name || u.email).trim() };
+  let info = null;
+  try { info = await FBX.getGuestInfo(); } catch (e) { if (!S.lead) return fail(e); }
+  S.info = info || {};
+  if (!S.lead && !S.info.on) return gate("Gala check-in isn't open yet", "A coordinator opens it once the guest list is loaded. Check back soon.", retry + toFront());
+  started = true;
+  $("#gate").hidden = true; $("#app").hidden = false;
+  $("#hubLink").href = front("hub");
+  $("#btnList").hidden = !S.lead;
+  wire();
+  mountApps(acc, isOwner);
+  render();
+  FBX.watchGuestList(d => { setList(d); render(); }, fail);
+  FBX.watchArrivals((rows, pending, cache) => {
+    S.failed = false;
+    S.arr = new Map(rows.map(r => [r.id, r]));
+    S.pending = !!pending; S.cache = !!cache;
+    render();
+    // Someone on another laptop checked in the guest whose card is open here: show it.
+    if (S.sel && S.sel !== S.claiming && !$("#sheet").hidden) { const g = everyone().find(x => x.id === S.sel); if (g) drawGuest(g); }
+  }, fail);
+  $("#q").focus();
+}
+
+async function enter(u) {
+  const [{ ROLES }, owner, acc] = await Promise.all([import(stamped("./lead-core.js")), FBX.getOwner(), FBX.getAccess(u.email)]);
+  const isOwner = !!(owner && owner.email === u.email);
+  const until = acc && acc.until && FBX.toDate(acc.until);
+  const live = !!(acc && ROLES[acc.role] && !(until && until.getTime() < Date.now()));
+  // Waiting to be let in, a finished trial, or a hub nobody owns yet: the front page explains each one.
+  if (!live || !u.verified) { location.replace(front("next")); return; }
+  return start(u, acc, isOwner, ROLES);
+}
+
+async function main() {
+  try { FBX = await import(stamped(OFFLINE ? "./dev/mock-fb.js" : "./lead-fb.js")); }
+  catch (e) { return gate("Couldn't load this page", "Check your connection and try again.", retry); }
+  if (!FBX.configured()) return gate("Almost ready", "The team site is still being set up. Check back soon.", toFront());
+  try { await FBX.init(); } catch (e) { return gate("Couldn't reach the team database", "Check your connection and try again.", retry); }
+  FBX.onUser(u => {
+    const email = u ? u.email : null;
+    if (email === current) return;
+    if (current) { location.reload(); return; }                    // signed out or switched account in another tab
+    current = email;
+    if (!u) { location.replace(front("next")); return; }            // the front page signs them in, then sends them back
+    enter(u).catch(e => { console.error("[checkin]", e); gate("Something went wrong", (e && e.message) || "", retry + toFront()); });
+  });
+}
+main();

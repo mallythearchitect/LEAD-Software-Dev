@@ -51,7 +51,7 @@ service cloud.firestore {
     // who knows whom). Executives, coordinators and assistant coordinators only. The bills themselves are
     // public record and come from a file on the site, not from here.
     function staffOnly() { return ['bills']; }
-    function reserved() { return ['access', 'system', 'roster', 'requests', 'ref', 'presence', 'directory', 'messages', 'feedback', 'codes', 'activity', 'gala', 'galaScores', 'galaSaves']; }
+    function reserved() { return ['access', 'system', 'roster', 'requests', 'ref', 'presence', 'directory', 'messages', 'feedback', 'codes', 'activity', 'gala', 'galaScores', 'galaSaves', 'guestList', 'arrivals']; }
 
     // r is the stored document (resource), which is null when it doesn't exist yet.
     function inMine(r) { return myCenter() != '' && (r.data.center == myCenter() || r.data.center == 'all'); }
@@ -234,6 +234,32 @@ service cloud.firestore {
         && teamDoc().keys().hasOnly(['email', 'save', 'updated', 'at'])
         && teamDoc().email == me() && teamDoc().save is string && teamDoc().save.size() < 200000
         && teamDoc().at == request.time;
+    }
+
+    // ---------------------------------------------------------------- gala check-in (checkin.html)
+    // The guest list for the door (guestList/list: names, tables and a few details as one piece of text)
+    // and a small note saying check-in is open (guestList/info). Copied in from the planning sheet; the
+    // sheet itself is never touched. Everyone let in can read it; the owner, coordinators and executives
+    // load and change it.
+    match /guestList/{id} {
+      allow read: if isOwner() || live();
+      allow write: if isOwner() || (live() && lead());
+    }
+    // One record per guest who arrived (arrivals/{guest id}): here or not, when, and who checked them in.
+    // Anyone let in can check a guest in, undo it, or add a walk-in; the record always names the person
+    // who wrote it. Only the owner, coordinators and executives can clear the records.
+    function arrivalOk() {
+      return teamDoc().keys().hasOnly(['in', 'by', 'byName', 'at', 'walkin', 'name', 'table'])
+        && teamDoc().in is bool && teamDoc().by == me() && teamDoc().at == request.time
+        && teamDoc().byName is string && teamDoc().byName.size() <= 80
+        && (!('walkin' in teamDoc()) || teamDoc().walkin is bool)
+        && (!('name' in teamDoc()) || (teamDoc().name is string && teamDoc().name.size() <= 120))
+        && (!('table' in teamDoc()) || (teamDoc().table is string && teamDoc().table.size() <= 20));
+    }
+    match /arrivals/{id} {
+      allow read: if isOwner() || live();
+      allow create, update: if signedIn() && (isOwner() || live()) && id.size() <= 100 && arrivalOk();
+      allow delete: if isOwner() || (live() && lead());
     }
 
     // Who owns the hub. Claimed once; to hand it over, change it in the Firebase console.
