@@ -159,7 +159,8 @@ async function afterSignIn(u) {
   const centerOk = lead ? (acc.center === "all" || CENTER_IDS.includes(acc.center)) : CENTER_IDS.includes(acc.center);
   if (!centerOk) return pickCenterScreen(u, acc);
   if (QS.get("next") === "gala") { location.replace("gala.html" + galaKeep()); return; }    // they came from the game page
-  GALA = await galaOn();
+  if (QS.get("next") === "checkin") { location.replace("checkin.html" + galaKeep()); return; } // they came from gala check-in
+  [GALA, CHECKIN] = await Promise.all([galaOn(), checkinOn()]);
   return loadHub(u, acc, isOwner);                                                          // the hub then asks "Where to?", with a button for every app
 }
 
@@ -169,12 +170,21 @@ async function afterSignIn(u) {
 // hub opens as it always has. While it is on, the game is one of the buttons on the hub's "Where to?"
 // screen (tools/phone-ui.js), next to a button for every app in the hub.
 const QS = new URLSearchParams(location.search);
-let GALA = null;
+let GALA = null, CHECKIN = null;
 const galaKeep = () => { if (!OFFLINE) return ""; const q = new URLSearchParams(location.search); q.delete("next"); q.delete("hub"); const s = q.toString().replace(/=(?=&|$)/g, ""); return s ? "?" + s : ""; };
 async function galaOn() {
   if (!FBX || typeof FBX.getGalaInfo !== "function") return null;
   try {
     const info = await Promise.race([FBX.getGalaInfo(), new Promise(done => setTimeout(() => done(null), 4000))]);
+    return info && info.on ? info : null;
+  } catch (e) { return null; }
+}
+// Gala check-in (checkin.html) is on the same footing: open to the team once a coordinator loads the
+// guest list (guestList/info says so); the owner, coordinators and executives always see it, to load the list.
+async function checkinOn() {
+  if (!FBX || typeof FBX.getGuestInfo !== "function") return null;
+  try {
+    const info = await Promise.race([FBX.getGuestInfo(), new Promise(done => setTimeout(() => done(null), 4000))]);
     return info && info.on ? info : null;
   } catch (e) { return null; }
 }
@@ -357,7 +367,7 @@ function mountAccount(u, acc, isOwner) {
       <div class="acct-slot" id="acctView"></div>
       ${picker}
       <div class="acct-slot" id="acctStatus"></div>
-      <div class="acts">${isOwner ? `<a class="btn sm" href="admin.html${esc(keep())}">Owner page</a>` : ""}${GALA || isOwner ? `<a class="btn sm" href="gala.html${esc(galaKeep())}" data-note="${esc(galaDays())}">Work the Room</a>` : ""}<button type="button" class="btn sm" data-acct-out>Sign out</button></div>
+      <div class="acts">${isOwner ? `<a class="btn sm" href="admin.html${esc(keep())}">Owner page</a>` : ""}${GALA || isOwner ? `<a class="btn sm" href="gala.html${esc(galaKeep())}" data-note="${esc(galaDays())}">Work the Room</a>` : ""}${CHECKIN || wide ? `<a class="btn sm" href="checkin.html${esc(galaKeep())}">Gala check-in</a>` : ""}<button type="button" class="btn sm" data-acct-out>Sign out</button></div>
       ${OFFLINE ? '<p class="s" style="margin-top:10px">Offline test: made-up data, nothing is saved anywhere.</p>' : ""}
     </div>`;
   const anchor = $("#themeToggle");

@@ -65,6 +65,7 @@ function phHasPicked(){try{return sessionStorage.getItem(PH_DEST)==="hub";}catch
 /* The pictures on "Where to?": a navy square with LEAD's four colors, the same family as the two the
    sign-in card had (the stacked bars for LEAD, the ring of seats for Work the Room). */
 const PH_ART={
+  checkin:'<rect x="13" y="9" width="38" height="46" rx="8" fill="#f3e8d2"/><rect x="24" y="5" width="16" height="9" rx="4.5" fill="#FAAB0B"/><circle cx="32" cy="34" r="13" fill="#35AD2F"/><path d="M26 34.5l4.2 4.2 8-8.4" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
   hub:'<rect x="9" y="11" width="32" height="9" rx="4.5" fill="#FAAB0B"/><rect x="9" y="22.5" width="37" height="9" rx="4.5" fill="#35AD2F"/><rect x="9" y="34" width="42" height="9" rx="4.5" fill="#F65F0B"/><rect x="9" y="45.5" width="46" height="9" rx="4.5" fill="#2F60DB"/>',
   gala:["#FAAB0B","#35AD2F","#F65F0B","#2F60DB","#FAAB0B","#35AD2F","#F65F0B","#2F60DB"].map((c,i)=>`<circle cx="${(32+22*Math.cos(i*Math.PI/4)).toFixed(1)}" cy="${(32+22*Math.sin(i*Math.PI/4)).toFixed(1)}" r="4.2" fill="${c}"/>`).join("")+'<circle cx="32" cy="32" r="13.5" fill="#f3e8d2"/>',
   events:'<rect x="20" y="9" width="5" height="11" rx="2.5" fill="#FAAB0B"/><rect x="39" y="9" width="5" height="11" rx="2.5" fill="#FAAB0B"/><rect x="11" y="14" width="42" height="40" rx="8" fill="#f3e8d2"/><path d="M11 22a8 8 0 0 1 8-8h26a8 8 0 0 1 8 8v5H11z" fill="#F65F0B"/><circle cx="22" cy="36" r="3.6" fill="#2F60DB"/><circle cx="32" cy="36" r="3.6" fill="#35AD2F"/><circle cx="42" cy="36" r="3.6" fill="#FAAB0B"/><circle cx="22" cy="46" r="3.6" fill="#35AD2F"/><circle cx="32" cy="46" r="3.6" fill="#F65F0B"/>',
@@ -74,6 +75,8 @@ const PH_ART={
   tools:'<rect x="10" y="10" width="20" height="20" rx="6" fill="#FAAB0B"/><rect x="34" y="10" width="20" height="20" rx="6" fill="#35AD2F"/><rect x="10" y="34" width="20" height="20" rx="6" fill="#F65F0B"/><rect x="34" y="34" width="20" height="20" rx="6" fill="#2F60DB"/>',
   owner:'<path d="M32 9l18 6.5V30c0 12-7.5 20-18 25-10.5-5-18-13-18-25V15.5z" fill="#f3e8d2"/><path d="M23.5 31.5l6.5 6.5L41.5 25" fill="none" stroke="#35AD2F" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>'
 };
+/* The apps a locked level can still open: the gala's two. */
+const PH_OUT_OPEN=["gala","checkin"];
 const phArt=(k,g)=>PH_ART[k]?`<svg class="ph-art" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#193069"/>${PH_ART[k]}</svg>`:`<span class="ph-art ph-art-any">${g?tileFace(g.pages[0]):""}</span>`;
 
 /* ---------- Meetings and Programming are one app ---------- */
@@ -118,6 +121,8 @@ const phProfile=()=>phApps().find(g=>g.side==="me")||null;
 function phOutside(){
   const gala=document.querySelector('#acctMenu a[href*="gala.html"]'),own=document.querySelector('#acctMenu a[href*="admin.html"]'),L=[];
   if(gala)L.push({k:"gala",n:"Work the Room",d:"The game for learning the gala guest list."+(gala.dataset.note?" "+gala.dataset.note+".":""),href:gala.getAttribute("href")});
+  const ci=document.querySelector('#acctMenu a[href*="checkin.html"]');
+  if(ci)L.push({k:"checkin",n:"Gala check-in",d:"Find a guest, see their table, check them in. Live on every laptop.",href:ci.getAttribute("href")});
   if(own)L.push({k:"owner",n:"Owner page",d:"Let people in, and set levels and centers.",href:own.getAttribute("href")});
   return L;
 }
@@ -135,14 +140,14 @@ function phWhereHtml(){
   const outs=phOutside();
   const rows=[row("button",here==="hub",'type="button" data-ph="home"',phArt("hub"),"Central hub","Today, the calendar, and quick links to everything.",lock),
     ...phApps().filter(g=>!g.side).map(g=>row("button",here===g.id,`type="button" data-ph="go" data-id="${esc(g.pages[0].id)}"`,phArt(g.id,g),g.name,g.note,lock)),
-    ...outs.map(x=>row("a",false,`href="${esc(x.href)}" data-out="${x.k}"`,phArt(x.k),x.n,x.d,lock&&x.k!=="gala"))];
+    ...outs.map(x=>row("a",false,`href="${esc(x.href)}" data-out="${x.k}"`,phArt(x.k),x.n,x.d,lock&&!PH_OUT_OPEN.includes(x.k)))];
   const prof=lock?null:phProfile(),email=tmMe(),name=me.name||email||"You",out=!!document.querySelector("[data-acct-out]");
   const whoIn=`<span class="acct-av">${esc(tmInitials(name))}</span><span class="ph-who-t"><b>${esc(name)}</b><small>${esc(phWho()||email)}</small></span>`;
   return `<div class="ph-wt${rows.length>5?" ph-wt-2":""}" role="dialog" aria-modal="true" aria-labelledby="phWtTitle" tabindex="-1">
     ${start||lock?"":`<button type="button" class="ph-x ph-wt-x" data-ph="close" aria-label="Close">${phSvg("x")}</button>`}
     <img class="ph-wt-logo" src="img/lead-logo.png" alt="LEAD">
     <h2 id="phWtTitle">Where to?</h2>
-    ${lock?`<p class="ph-wt-lock">${outs.some(x=>x.k==="gala")?"Right now you can open Work the Room. The rest of LEAD is not open to your level yet.":"Nothing is open to your level yet."}</p>`:""}
+    ${lock?`<p class="ph-wt-lock">${outs.some(x=>PH_OUT_OPEN.includes(x.k))?"Right now you can open "+outs.filter(x=>PH_OUT_OPEN.includes(x.k)).map(x=>x.n).join(" and ")+". The rest of LEAD is not open to your level yet.":"Nothing is open to your level yet."}</p>`:""}
     ${prof?`<button type="button" class="ph-wt-who${here==="role"?" cur":""}" data-ph="go" data-id="${esc(prof.pages[0].id)}">${whoIn}<span class="ph-wt-prof">My profile${phSvg("go")}</span></button>`:`<div class="ph-wt-who">${whoIn}</div>`}
     <div class="ph-wt-list ph-launch">${rows.join("")}</div>
     <div class="ph-wt-foot">${email?`<span>Signed in as ${esc(email)}</span>`:""}${out?`<button type="button" data-ph="signout">Sign out</button>`:""}</div>

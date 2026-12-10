@@ -81,7 +81,10 @@ async function mountApps(acc, isOwner) {
     const { switchButton } = await import(stamped("./switch.js"));
     const q = new URLSearchParams(OFFLINE ? location.search : ""); q.delete("next"); q.delete("hub");
     const keepQ = q.toString().replace(/=(?=&|$)/g, "");
-    const btn = switchButton({ here: "gala", hub: front("hub"), game: "", admin: isOwner ? "admin.html" + (keepQ ? "?" + keepQ : "") : "",
+    const lead = isOwner || ["exec", "coord"].includes(acc.role);
+    let ci = lead;
+    if (!ci && FBX.getGuestInfo) try { const i = await FBX.getGuestInfo(); ci = !!(i && i.on); } catch (e) { /* check-in's note can't be read */ }
+    const btn = switchButton({ here: "gala", hub: front("hub"), game: "", checkin: ci ? "checkin.html" + (keepQ ? "?" + keepQ : "") : "", admin: isOwner ? "admin.html" + (keepQ ? "?" + keepQ : "") : "",
       staff: isOwner || ["exec", "coord", "asst"].includes(acc.role), canvass: acc.role === "canv" });
     const box = document.querySelector(".top-btns");
     if (box) box.insertBefore(btn, box.firstChild);

@@ -629,7 +629,7 @@ function mountApps() {
   if ($(".sw-btn")) return;
   const q = new URLSearchParams(keep()); q.set("hub", "");
   const hub = "./?" + q.toString().replace(/=(?=&|$)/g, "");
-  $("#backLink").before(switchButton({ here: "owner", hub, game: "gala.html" + keep(), admin: "", staff: true }));
+  $("#backLink").before(switchButton({ here: "owner", hub, game: "gala.html" + keep(), checkin: "checkin.html" + keep(), admin: "", staff: true }));
 }
 async function start() {
   $("#backLink").href = "./" + keep();
