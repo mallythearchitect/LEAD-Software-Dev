@@ -112,7 +112,7 @@ function render() {
   $("#nHere").textContent = here;
   $("#nLeft").textContent = Math.max(0, total - here);
   const plus = all.filter(g => g.h).length;
-  $("#nOf").textContent = total ? `of ${total} guests${plus ? ` (${plus} are +1s)` : ""}` : "no guest list yet";
+  $("#nOf").textContent = total ? `of ${total} guests${plus ? ` (${plus === 1 ? "1 is a +1" : plus + " are +1s"})` : ""}` : "no guest list yet";
   $("#barFill").style.width = total ? (100 * here / total).toFixed(1) + "%" : "0";
   $("#sub").textContent = [S.info.title || "LEAD Gala", S.info.date ? new Date(S.info.date + "T12:00:00").toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ");
   liveLight();
