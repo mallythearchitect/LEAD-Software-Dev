@@ -11,4 +11,4 @@
    and (with game false) the game with lead.thebiggercanvas.com/gala.html?play
 
    To turn it off after the gala: revert the pull request that added this file, or set on to false. */
-export const GALA_MODE = { on: true, game: true };
+export const GALA_MODE = { on: true, game: false };
