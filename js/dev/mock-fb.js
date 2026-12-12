@@ -296,6 +296,12 @@ export const watchArrivals = (cb, onErr) => watchCol("arrivals", () => true, r =
 export async function setArrival(id, d) {
   const w = live(), ok = ["in", "byName", "walkin", "name", "table"];
   if (Object.keys(d).some(k => !ok.includes(k)) || typeof d.in !== "boolean" || String(d.byName || "").length > 80 || String(id).length > 100) throw err("that check-in record isn't allowed", "invalid-argument");
+  // Adding at the door (walkin, name, table) is for coordinators: staff can't start a record with them or change them.
+  if (!isLead(w)) {
+    const cur = col("arrivals").get(String(id)), door = ["walkin", "name", "table"], dflt = { walkin: false, name: "", table: "" };
+    if (!cur && door.some(k => k in d)) throw err("only coordinators, executives and the owner can add a guest at the door");
+    if (cur && door.some(k => (k in d ? d[k] : dflt[k]) !== (k in cur ? cur[k] : dflt[k]))) throw err("only coordinators, executives and the owner can change a walk-in's name or table");
+  }
   col("arrivals").set(String(id), { ...clone(d), by: w.email, at: Date.now() }); changed("arrivals");
 }
 export async function claimArrival(id, d) {
@@ -306,8 +312,8 @@ export async function claimArrival(id, d) {
 }
 export async function clearArrivals(ids) { guestLead(); ids.forEach(id => col("arrivals").delete(id)); changed("arrivals"); }
 
-// Seating: the same functions as lead-fb.js. Seat changes follow the proposed rule in firestore.rules
-// (anyone let in can write guestList/seats); tables and the list stay with coordinators.
+// Seating: the same functions as lead-fb.js. Seat changes, tables and the list are coordinators' only,
+// as in firestore.rules.
 const mjson = d => { try { return d && d.json ? JSON.parse(d.json) : null; } catch (e) { return null; } };
 function watchDoc(c, id, map, cb, onErr) {
   const l = { col: c, run: () => { try { live(); } catch (e) { listeners.delete(l); if (onErr) onErr(e); return; } cb(map(clone(col(c).get(id)) || null)); } };
@@ -316,7 +322,7 @@ function watchDoc(c, id, map, cb, onErr) {
 export const watchSeats = (cb, onErr) => watchDoc("guestList", "seats", d => d, cb, onErr);
 export const watchTables = (cb, onErr) => watchDoc("guestList", "tables", mjson, cb, onErr);
 export async function seatTxn(fn, byName) {
-  const w = live(), sd = clone(col("guestList").get("seats")) || {};
+  const w = guestLead(), sd = clone(col("guestList").get("seats")) || {};
   const res = fn({ moves: sd.moves || {}, tables: (mjson(col("guestList").get("tables")) || {}).tables || {}, list: mjson(col("guestList").get("list")) || [] });
   if (res && res.moves) {
     if (Object.keys(res.moves).length > 3000) throw err("too many seat changes", "invalid-argument");

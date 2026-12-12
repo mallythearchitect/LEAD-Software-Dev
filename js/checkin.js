@@ -257,7 +257,9 @@ async function checkIn(idList) {
   if (!group.length || S.claiming) return;
   const todo = group.filter(g => !isIn(g.id));
   if (!todo.length) { drawGuest(group[0]); toast("Already checked in"); return; }
-  const rec = g => Object.assign({ in: true, byName: S.me.name.slice(0, 80) }, g.walkin ? { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) } : {});
+  // A walk-in's record keeps the table they were added at (t0); a later move lives in guestList/seats. The
+  // database lets staff check a walk-in in or undo it only when those details stay the same.
+  const rec = g => Object.assign({ in: true, byName: S.me.name.slice(0, 80) }, g.walkin ? { walkin: true, name: g.n.slice(0, 120), table: g.t0.slice(0, 20) } : {});
   const btn = $("#sheet .btn.go");
   if (btn) { btn.disabled = true; btn.lastChild.textContent = " Checking…"; }
   $("#sheet").querySelectorAll("[data-in]").forEach(b => { b.disabled = true; });
@@ -317,7 +319,7 @@ function undo(id) {
   const g = everyone().find(x => x.id === id);
   if (!g) return;
   const rec = { in: false, byName: S.me.name.slice(0, 80) };
-  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) });
+  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t0.slice(0, 20) });
   FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("Couldn't undo it. Try again."); });
   closeSheet();
   toast(`Check-in undone for ${g.n}`);
