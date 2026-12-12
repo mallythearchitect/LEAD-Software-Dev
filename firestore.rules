@@ -241,23 +241,19 @@ service cloud.firestore {
     // and a small note saying check-in is open (guestList/info). Copied in from the planning sheet; the
     // sheet itself is never touched. Everyone let in can read it; the owner, coordinators and executives
     // load and change it.
-    // Seat changes made at the gala (guestList/seats: who was moved, seated or released, and by whom). Anyone
-    // let in can seat a walk-in or a guest with no table, so they can write this one document; the page
-    // keeps moving seated guests and releasing seats to coordinators. Table seats and the list stay theirs.
-    function seatsOk() {
-      return teamDoc().keys().hasOnly(['moves', 'rev', 'by', 'byName', 'at'])
-        && teamDoc().moves is map && teamDoc().moves.size() <= 3000
-        && teamDoc().rev is int && teamDoc().by == me() && teamDoc().at == request.time
-        && teamDoc().byName is string && teamDoc().byName.size() <= 80;
-    }
+    // Seat changes made at the gala (guestList/seats: who was moved, seated or released, and by whom) are
+    // coordinators' too (Malachi, Dec 10: only the owner, coordinators and executives change a table). The
+    // database refuses them from anyone else, whatever page they have open.
     match /guestList/{id} {
       allow read: if isOwner() || live();
       allow write: if isOwner() || (live() && lead());
-      allow create, update: if id == 'seats' && signedIn() && live() && seatsOk();
     }
     // One record per guest who arrived (arrivals/{guest id}): here or not, when, and who checked them in.
-    // Anyone let in can check a guest in, undo it, or add a walk-in; the record always names the person
-    // who wrote it. Only the owner, coordinators and executives can clear the records.
+    // Anyone let in can check a guest in or undo it; the record always names the person who wrote it.
+    // Adding a guest at the door (a walk-in or a +1: the walkin, name and table fields) is for the owner,
+    // coordinators and executives. Everyone else can't start a record with those fields or change them on
+    // an existing one, so checking in or undoing a walk-in keeps them as they were. Only the owner,
+    // coordinators and executives can clear the records.
     function arrivalOk() {
       return teamDoc().keys().hasOnly(['in', 'by', 'byName', 'at', 'walkin', 'name', 'table'])
         && teamDoc().in is bool && teamDoc().by == me() && teamDoc().at == request.time
@@ -266,9 +262,18 @@ service cloud.firestore {
         && (!('name' in teamDoc()) || (teamDoc().name is string && teamDoc().name.size() <= 120))
         && (!('table' in teamDoc()) || (teamDoc().table is string && teamDoc().table.size() <= 20));
     }
+    function doorAdd() { return teamDoc().keys().hasAny(['walkin', 'name', 'table']); }
+    function doorKept() {
+      return teamDoc().get('walkin', false) == resource.data.get('walkin', false)
+        && teamDoc().get('name', '') == resource.data.get('name', '')
+        && teamDoc().get('table', '') == resource.data.get('table', '');
+    }
     match /arrivals/{id} {
       allow read: if isOwner() || live();
-      allow create, update: if signedIn() && (isOwner() || live()) && id.size() <= 100 && arrivalOk();
+      allow create: if signedIn() && (isOwner() || live()) && id.size() <= 100 && arrivalOk()
+        && (isOwner() || lead() || !doorAdd());
+      allow update: if signedIn() && (isOwner() || live()) && id.size() <= 100 && arrivalOk()
+        && (isOwner() || lead() || doorKept());
       allow delete: if isOwner() || (live() && lead());
     }
 

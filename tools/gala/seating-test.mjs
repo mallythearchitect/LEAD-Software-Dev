@@ -114,6 +114,12 @@ const one = [["1\nA", "2\nB", "9\nZ"], ["1-Maria Lopez", "1-Cy Do", "1-Maria Lop
 const pt4 = S.merge(tl, S.planEntries(S.readFloorPlan(one)));
 ok(pt4.rows.find(r => r.entry.t === "9").id === m2, "only one Maria moved: the one left over is matched (table 2 → 9)");
 
+console.log("Titles, Jr. and middle initials");
+const ex = [{ id: "e1", n: "Joseph P. Ganim", t: "13", x: {}, h: "", m: {} }, { id: "e2", n: "Geraldo Reyes Jr.", t: "3", x: {}, h: "", m: {} }];
+const tt = S.keyEntries([{ name: "Mayor Bridgeport Joseph Ganim", t: "6", x: {}, m: {}, host: -1 }, { name: "State Rep. Geraldo Reyes", t: "3", x: {}, m: {}, host: -1 }]);
+const pt9 = S.merge(ex, tt);
+ok(pt9.rows.every(r => r.kind === "review") && pt9.rows[0].cands[0] === "e1" && pt9.rows[1].cands[0] === "e2", "a title, a Jr. or a middle initial still flags the match for review (no second copy)");
+
 console.log("Scenario 5: walk-ins not in the new sheet");
 const p5 = S.merge([...list, walkin], inc, ctx);
 ok(!p5.missing.includes("walkin-1"), "a walk-in is never counted as missing from the sheet");

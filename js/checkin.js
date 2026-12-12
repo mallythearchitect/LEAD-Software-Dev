@@ -257,7 +257,9 @@ async function checkIn(idList) {
   if (!group.length || S.claiming) return;
   const todo = group.filter(g => !isIn(g.id));
   if (!todo.length) { drawGuest(group[0]); toast("Already checked in"); return; }
-  const rec = g => Object.assign({ in: true, byName: S.me.name.slice(0, 80) }, g.walkin ? { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) } : {});
+  // A walk-in's record keeps the table they were added at (t0); a later move lives in guestList/seats. The
+  // database lets staff check a walk-in in or undo it only when those details stay the same.
+  const rec = g => Object.assign({ in: true, byName: S.me.name.slice(0, 80) }, g.walkin ? { walkin: true, name: g.n.slice(0, 120), table: g.t0.slice(0, 20) } : {});
   const btn = $("#sheet .btn.go");
   if (btn) { btn.disabled = true; btn.lastChild.textContent = " Checking…"; }
   $("#sheet").querySelectorAll("[data-in]").forEach(b => { b.disabled = true; });
@@ -317,7 +319,7 @@ function undo(id) {
   const g = everyone().find(x => x.id === id);
   if (!g) return;
   const rec = { in: false, byName: S.me.name.slice(0, 80) };
-  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t.slice(0, 20) });
+  if (g.walkin) Object.assign(rec, { walkin: true, name: g.n.slice(0, 120), table: g.t0.slice(0, 20) });
   FBX.setArrival(id, rec).catch(e => { console.warn("[checkin]", e); toast("Couldn't undo it. Try again."); });
   closeSheet();
   toast(`Check-in undone for ${g.n}`);
@@ -574,7 +576,7 @@ function drawPreview(note) {
   const isOwnerNow = S.owner, rows = plan.rows.map((r, i) => [r, i]);
   const list = (kind, fmt) => rows.filter(([r]) => r.kind === kind).map(([r, i]) => fmt(r, i)).join("");
   const exName = id => { const g = byEx.get(id); return g ? `${disp(g)} (${g.t ? "table " + g.t : "no table"}${isIn(id) ? ", checked in" : ""}${g.walkin ? ", added at the door" : ""})` : id; };
-  const fp = src.fp;
+  const fp = src.fp, chosen = new Set([...IMP.picks.values()]), missing = plan.missing.filter(id => !chosen.has(id));
   const willAdd = c.new + rows.filter(([r, i]) => r.kind === "review" && (IMP.picks.get(i) === "new")).length;
   const willUpd = c.update + rows.filter(([r, i]) => r.kind === "review" && IMP.picks.get(i) && !["new", "skip"].includes(IMP.picks.get(i))).length;
   $("#lMap").innerHTML = IMP.keepTab + `<h3>2. Check what changes</h3>
@@ -585,15 +587,15 @@ function drawPreview(note) {
       <div class="tile b"><b>${c.update}</b><small>Updated</small></div>
       <div class="tile"><b>${c.same}</b><small>No change</small></div>
       <div class="tile o"><b>${c.review}</b><small>Need a look</small></div>
-      <div class="tile"><b>${c.missing}</b><small>Not in this file (kept)</small></div>
+      <div class="tile"><b>${missing.length}</b><small>Not in this file (kept)</small></div>
     </div>
     ${fp && fp.outside.length ? `<p class="warnbar">${fp.outside.length} line${fp.outside.length > 1 ? "s sit" : " sits"} outside every table and won't load: ${fp.outside.map(o => `${esc(o.at)} “${esc(o.text)}”`).join("; ")}.</p>` : ""}
     ${c.review ? `<details class="dl" open><summary>Need a look (${c.review}): nothing happens to these until you pick</summary>${list("review", (r, i) => `<div class="rv"><b>${esc(r.entry.name)}</b> · table ${esc(r.entry.t || "none")}<br><small class="note">${esc(r.why)}</small><br>
       <select data-pickrow="${i}"><option value="skip">Leave it out for now</option>${r.cands.map(id => `<option value="${esc(id)}"${IMP.picks.get(i) === id ? " selected" : ""}>Same person as ${esc(exName(id))}</option>`).join("")}<option value="new"${IMP.picks.get(i) === "new" ? " selected" : ""}>Add as a new guest</option></select></div>`)}</details>` : ""}
     ${c.update ? `<details class="dl"><summary>Updated (${c.update})</summary>${list("update", r => `<div class="rv"><b>${esc(r.entry.name)}</b>${r.here ? ' <span class="badge">checked in, stays checked in</span>' : ""}<br><small class="note">${esc(r.changes.join(" · "))}</small></div>`)}</details>` : ""}
     ${c.new ? `<details class="dl"><summary>New guests (${c.new})</summary><table class="prev"><tbody>${list("new", r => `<tr><td>${esc(r.entry.name)}${r.entry.host >= 0 ? " <small>(+1)</small>" : ""}</td><td>${esc(r.entry.t || "no table")}</td></tr>`)}</tbody></table></details>` : ""}
-    ${c.missing ? `<details class="dl"><summary>Not in this file (${c.missing}): kept</summary><p class="note">Nobody is removed by loading a sheet. To free one of their seats, open the guest and choose Release seat.</p><p>${plan.missing.map(id => esc(exName(id))).join(" · ")}</p></details>` : ""}
-    ${isOwnerNow && S.list ? `<label class="chk"><input type="checkbox" id="impRep"${IMP.replace ? " checked" : ""}> Owner only: replace the whole list instead (removes the ${c.missing} guests not in this file)</label>
+    ${missing.length ? `<details class="dl"><summary>Not in this file (${missing.length}): kept</summary><p class="note">Nobody is removed by loading a sheet. To free one of their seats, open the guest and choose Release seat.</p><p>${missing.map(id => esc(exName(id))).join(" · ")}</p></details>` : ""}
+    ${isOwnerNow && S.list ? `<label class="chk"><input type="checkbox" id="impRep"${IMP.replace ? " checked" : ""}> Owner only: replace the whole list instead (removes the ${missing.length} guests not in this file)</label>
       <label class="field" id="impRepBox"${IMP.replace ? "" : " hidden"}><span>Type REPLACE to confirm</span><input id="impRepTxt" autocomplete="off"></label>` : ""}
     <button type="button" class="btn pri wide" id="impGo"${willAdd + willUpd || IMP.replace || !S.list ? "" : " disabled"}>${IMP.replace ? "Replace the whole list" : willAdd + willUpd ? `Apply: add ${willAdd}, update ${willUpd}` : "Nothing to change"}</button>
     <p class="note" style="margin-top:8px">Check-ins, walk-ins, +1s and seat changes made at the gala stay as they are. Before saving, the database is checked again; if the list changed in the meantime, you'll see this summary again.</p>`;
