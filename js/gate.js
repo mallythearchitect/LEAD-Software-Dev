@@ -11,8 +11,8 @@
 const VERSION = new URL(import.meta.url).searchParams.get("v") || "";
 const stamped = p => p + (VERSION ? "?v=" + encodeURIComponent(VERSION) : "");
 // Both are loaded with gate.js's own build stamp, so a new gate never runs against a cached old copy.
-const [{ CENTERS, CENTER_IDS, ROLES, OWNER_VIEWS, roleLabel, centerName, grantsForPages, tierAllowed, assembleData, makeHubDB, FEEDBACK_FORMS }, { lockAgain, verify }] =
-  await Promise.all([import(stamped("./lead-core.js")), import(stamped("./lock.js"))]);
+const [{ CENTERS, CENTER_IDS, ROLES, OWNER_VIEWS, roleLabel, centerName, grantsForPages, tierAllowed, assembleData, makeHubDB, FEEDBACK_FORMS }, { lockAgain, verify }, { GALA_MODE }] =
+  await Promise.all([import(stamped("./lead-core.js")), import(stamped("./lock.js")), import(stamped("./gala-mode.js"))]);
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -155,6 +155,11 @@ async function afterSignIn(u) {
   if (!owner && !acc) return notSetUpScreen(u);
   if (!acc || !ROLES[acc.role]) return waitScreen(u, isOwner);
   if (acc.role === "trial" && expired(acc)) return expiredScreen(u, acc);
+  // Gala mode (js/gala-mode.js): check-in only, so the hub and its data never load. The owner can still open
+  // the hub with ?hub; the game opens only if gala mode leaves it on. No center is needed for check-in.
+  if (GALA_MODE.on && !(isOwner && QS.has("hub")) && !(GALA_MODE.game && QS.get("next") === "gala")) {
+    location.replace("checkin.html" + galaKeep()); return;
+  }
   const lead = !!ROLES[acc.role].lead;
   const centerOk = lead ? (acc.center === "all" || CENTER_IDS.includes(acc.center)) : CENTER_IDS.includes(acc.center);
   if (!centerOk) return pickCenterScreen(u, acc);

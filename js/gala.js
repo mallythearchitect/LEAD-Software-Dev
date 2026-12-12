@@ -98,6 +98,13 @@ async function enter(u) {
   const live = !!(acc && ROLES[acc.role] && !(until && until.getTime() < Date.now()));
   // Waiting to be let in, a finished trial, or a hub nobody owns yet: the front page explains each one.
   if (!live || !u.verified) { location.replace(front("next")); return; }
+  // Gala mode (js/gala-mode.js) with the game turned off: go to check-in instead. The owner can still play with ?play.
+  const { GALA_MODE } = await import(stamped("./gala-mode.js"));
+  if (GALA_MODE.on && !GALA_MODE.game && !(isOwner && QS.has("play"))) {
+    const q = new URLSearchParams(OFFLINE ? location.search : ""); q.delete("next"); q.delete("hub"); q.delete("play");
+    const s = q.toString().replace(/=(?=&|$)/g, "");
+    location.replace("checkin.html" + (s ? "?" + s : "")); return;
+  }
   startGame(u, acc, isOwner, ROLES);
 }
 
