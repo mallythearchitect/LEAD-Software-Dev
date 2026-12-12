@@ -192,7 +192,7 @@ function render() {
   empty.hidden = rows.length > 0;
   if (!rows.length) {
     const what = S.q ? `No one on the list matches “${esc(S.q)}”` : S.f === "in" ? "No one is checked in yet" : S.f === "out" ? "Everyone is here" : "No guests";
-    empty.innerHTML = `<h2>${what}</h2>${S.q ? `<p>Try the last name, or fewer letters.</p>` : ""}${S.q ? `<button class="btn" type="button" data-walkin>Not on the list? Add “${esc(S.q)}” as a walk-in</button>` : ""}`;
+    empty.innerHTML = `<h2>${what}</h2>${S.q ? `<p>Try the last name, or fewer letters.</p>` : ""}${S.q ? (S.lead ? `<button class="btn" type="button" data-walkin>Not on the list? Add “${esc(S.q)}” as a walk-in</button>` : `<p class="note">Not on the list? Ask a coordinator to add them.</p>`) : ""}`;
   }
 }
 
@@ -232,7 +232,7 @@ function drawGuest(g) {
       + (waiting.length ? `<button type="button" class="btn go" data-in="${esc(ids(waiting))}" style="margin-bottom:10px">${btnTxt(waiting.length === 1 ? `Check in ${disp(waiting[0])}` : `Check in the other ${waiting.length}`)}</button>` : "")
       + `<div class="acts"><button type="button" class="btn${waiting.length ? "" : " pri"}" data-close>Done</button><button type="button" class="btn" data-undo="${esc(g.id)}">Undo check-in</button></div>`;
   }
-  if (!host && !g.walkin) acts += `<div class="acts" style="margin-top:10px"><button type="button" class="btn sm" data-addplus="${esc(g.id)}">+ Add a +1 at the door</button></div>`;
+  if (S.lead && !host && !g.walkin) acts += `<div class="acts" style="margin-top:10px"><button type="button" class="btn sm" data-addplus="${esc(g.id)}">+ Add a +1 at the door</button></div>`;
   acts += seatActions(g);
   sheet(`<div class="card" role="dialog" aria-modal="true" aria-labelledby="gName">
     <button type="button" class="close" data-close aria-label="Close">×</button>
@@ -722,16 +722,16 @@ function tableSheet(t, capEdit) {
     <div class="imp"><div class="tile"><b>${s.cap}</b><small>Seats</small></div><div class="tile"><b>${s.assigned}</b><small>Seated</small></div><div class="tile g"><b>${s.here}</b><small>Here</small></div><div class="tile b"><b>${s.expected}</b><small>Expected</small></div><div class="tile${s.status === "over" ? " o" : ""}"><b>${s.status === "over" ? "+" + (s.assigned - s.cap) : s.open}</b><small>${s.status === "over" ? "Over" : "Open seats"}</small></div></div>
     ${!online() ? `<p class="warnbar">Offline: these counts may be out of date.</p>` : ""}
     <div class="party">${gs.map(g => `<button type="button" class="pm" data-id="${esc(g.id)}"><b>${esc(disp(g))}</b>${g.h ? '<span class="walk plus1">+1</span>' : ""}${g.walkin && !g.h ? '<span class="walk">Walk-in</span>' : ""}${badges(g)}${pill(g)}</button>`).join("") || `<p class="note">No one is seated here.</p>`}</div>
-    <div class="acts" style="margin-top:12px"><button type="button" class="btn pri" data-seathere="${esc(t)}">Seat someone here</button><button type="button" class="btn" data-table="${esc(t)}">Show in Names</button></div>
+    <div class="acts" style="margin-top:12px">${S.lead ? `<button type="button" class="btn pri" data-seathere="${esc(t)}">Seat someone here</button>` : ""}<button type="button" class="btn" data-table="${esc(t)}">Show in Names</button></div>
     ${S.lead ? `<h3>Seats at this table</h3><div class="capbox"><button type="button" class="btn sm" data-capstep="-1" aria-label="One seat fewer">−</button><b id="capN">${cap}</b><button type="button" class="btn sm" data-capstep="1" aria-label="One seat more">+</button><button type="button" class="btn sm${cap !== s.cap ? " pri" : ""}" data-capsave="${esc(t)}"${cap !== s.cap ? "" : " disabled"}>Save</button></div>` : ""}
   </div>`);
   S.redraw = () => tableSheet(t, S.capEdit);
   S.openT = t; S.capEdit = capEdit;
 }
 
-/* Who can move whom: anyone let in can seat a walk-in or a guest with no table; moving a seated guest and
-   releasing a seat are for the owner, coordinators and executives. */
-const canMove = g => S.lead || g.walkin || !g.t;
+/* Who can move whom: seating, moving and releasing are for the owner, coordinators and executives only
+   (Malachi, Dec 10: no one else adds guests, adds a +1 or changes a table). */
+const canMove = () => S.lead;
 function seatActions(g) {
   const b = [];
   if (canMove(g)) b.push(`<button type="button" class="btn sm" data-seat="${esc(g.id)}">${g.t ? "Change table" : "Seat at a table"}</button>`);
@@ -789,7 +789,7 @@ function guestPicker(t) {
     ${!online() ? `<p class="warnbar">You're offline. Seats can't be changed until the Wi-Fi is back.</p>` : ""}
     <label class="field"><span>Find a guest</span><input id="gpQ" autocomplete="off" placeholder="Type a name"></label>
     <div id="gpMsg"></div><div class="party" id="gpList"></div>
-    <p class="note">Walk-ins and guests with no table are listed first.${S.lead ? "" : " Moving someone who already has a table is for coordinators."}</p>
+    <p class="note">Walk-ins and guests with no table are listed first.</p>
   </div>`);
   const draw = () => {
     const qn = norm($("#gpQ").value), qt = qn ? qn.split(" ") : [];
@@ -875,7 +875,7 @@ function unseatedSheet() {
   const st = stats();
   sheet(`<div class="card big" role="dialog" aria-modal="true" aria-labelledby="uTitle"><button type="button" class="close" data-close aria-label="Close">×</button>
     <p class="kick">Tables</p><h2 id="uTitle">No table yet (${st.unseated.length})</h2>
-    <div class="party">${st.unseated.map(g => `<button type="button" class="pm" data-seat="${esc(g.id)}"><b>${esc(disp(g))}</b>${g.walkin ? '<span class="walk">Walk-in</span>' : ""}${badges(g)}<span class="st">${isIn(g.id) ? "Here · seat them" : "Seat them"}</span></button>`).join("") || `<p class="note">Everyone has a table.</p>`}</div></div>`);
+    <div class="party">${st.unseated.map(g => `<button type="button" class="pm" data-seat="${esc(g.id)}"${S.lead ? "" : " disabled"}><b>${esc(disp(g))}</b>${g.walkin ? '<span class="walk">Walk-in</span>' : ""}${badges(g)}<span class="st">${!S.lead ? (isIn(g.id) ? "Here" : "No table") : isIn(g.id) ? "Here · seat them" : "Seat them"}</span></button>`).join("") || `<p class="note">Everyone has a table.</p>`}</div></div>`);
   S.redraw = unseatedSheet;
 }
 
@@ -907,7 +907,7 @@ function wire() {
   q.addEventListener("keydown", e => {
     // Enter opens the top match (or the walk-in form). Its default is stopped so the same key press
     // can't also press the button or send the form that just opened.
-    if (e.key === "Enter") { e.preventDefault(); const first = $("#list [data-best]") || $("#list .row"); if (first) openGuest(first.dataset.id); else if (S.q && $("#empty [data-walkin]")) walkinForm(S.q); }
+    if (e.key === "Enter") { e.preventDefault(); const first = $("#list [data-best]") || $("#list .row"); if (first) openGuest(first.dataset.id); else if (S.lead && S.q && $("#empty [data-walkin]")) walkinForm(S.q); }
     if (e.key === "Escape" && q.value) { e.preventDefault(); backToSearch(); }
     if (e.key === "ArrowDown") { const first = $("#list .row, #list .tt"); if (first) { e.preventDefault(); first.focus(); } }
   });
@@ -916,6 +916,8 @@ function wire() {
     const t = e.target.closest("button, [data-close]");
     if (e.target.id === "sheet") { closeSheet(); q.focus(); return; }
     if (!t) return;
+    // Adding guests, +1s and table changes are for coordinators and executives only.
+    if (!S.lead && t.matches("[data-seat], [data-release], [data-seathere], [data-gp], [data-addplus], [data-walkin], [data-addtable], [data-capstep], [data-capsave]")) { toast("Ask a coordinator to do that."); return; }
     if (t.matches("[data-tsheet]")) tableSheet(t.dataset.tsheet);
     else if (t.matches("[data-seat]")) seatPicker(t.dataset.seat);
     else if (t.matches("[data-release]")) releaseSeat(t.dataset.release);
@@ -1001,6 +1003,7 @@ async function start(u, acc, isOwner, ROLES) {
   $("#gate").hidden = true; $("#app").hidden = false;
   $("#hubLink").href = front("hub");
   $("#btnList").hidden = !S.lead;
+  document.querySelectorAll(".chip.add[data-walkin]").forEach(b => { b.hidden = !S.lead; });   // adding guests: coordinators only
   wire();
   mountApps(acc, isOwner);
   render();
