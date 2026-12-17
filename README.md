@@ -1,5 +1,7 @@
 # LEAD-Software-Dev · LEAD (the team hub)
 
+> **Paused (Dec 16, 2026).** The hub is not in use, so every page now shows a short "paused" note and Bill Watch's timed runs are off. Nothing in the Firestore database was changed or deleted, and `firestore.rules` is untouched. The full working site is kept in the branch `lead-live-backup-2026-12-16`. To switch the hub back on, restore the files from that branch (`git checkout lead-live-backup-2026-12-16 -- . && git commit && git push`), or ask Claude to "unpause LEAD".
+
 LEAD's hub for the whole team: Today, Tasks, People & orgs, Events, Canvass, Letters of support, Bill Watch, Playbook and the rest, shared across LEAD's 7 Connecticut centers.
 
 - **The website** is plain files on GitHub Pages (`lead.thebiggercanvas.com`, set by `CNAME`).

@@ -8,16 +8,9 @@ name: Bill Watch refresh
 # 6 AM to 7 PM, once late on weekday nights, and twice a day on weekends.
 
 on:
-  schedule:
-    - cron: "23 11-23 * * 1-5"
-    - cron: "23 3 * * 2-6"
-    - cron: "23 14,22 * * 0,6"
+  # Paused with the hub on Dec 16, 2026: the timed runs are off. The full schedule is in the
+  # backup branch lead-live-backup-2026-12-16. A manual run still works.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "tools/bills/fetch_bills.py"
-      - ".github/workflows/bill-watch.yml"
 
 permissions:
   contents: write
